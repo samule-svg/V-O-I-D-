@@ -100,7 +100,7 @@ private:
             const double n = j - centre;
             // Half-band: every other tap is exactly zero (set explicitly, not via rounding)
             const bool zeroTap = (j - centre) % 2 == 0 && j != centre;
-            const double sinc = (n == 0.0) ? 1.0 : zeroTap ? 0.0 : std::sin (pi * n / 2.0) / (pi * n / 2.0);
+            const double sinc = (j == centre) ? 1.0 : zeroTap ? 0.0 : std::sin (pi * n / 2.0) / (pi * n / 2.0);
             const double r = n / centre;
             const double w = besselI0 (beta * std::sqrt (std::max (0.0, 1.0 - r * r))) / besselI0 (beta);
             h[(size_t) j] = 0.5 * sinc * w;

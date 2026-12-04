@@ -32,7 +32,7 @@ public:
 
     void setSampleRate (double newRate)
     {
-        if (newRate <= 0.0 || newRate == sampleRate)
+        if (newRate <= 0.0 || ! (newRate < sampleRate || newRate > sampleRate))   // unchanged
             return;
         sampleRate = newRate;
 

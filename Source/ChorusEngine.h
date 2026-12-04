@@ -224,26 +224,26 @@ private:
 
     void updateFilters (bool force)
     {
-        if (force || current.drive != builtDrive)
+        if (force || differs (current.drive, builtDrive))
         {
             driveGain = std::pow (10.0f, current.drive * maxDriveDb / 20.0f);
             driveMakeupGain = driveMakeup (driveGain);
             builtDrive = current.drive;
         }
-        if (force || current.lowCutHz != builtLowCut)
+        if (force || differs (current.lowCutHz, builtLowCut))
         {
             const float k = 1.4142135f;   // Butterworth, 12 dB/octave
             lowCutCoeffs = makeSvf (current.lowCutHz, k);
             lowCutCoeffs.m0 = 1.0f; lowCutCoeffs.m1 = -k; lowCutCoeffs.m2 = -1.0f;
             builtLowCut = current.lowCutHz;
         }
-        if (force || current.highCutHz != builtHighCut)
+        if (force || differs (current.highCutHz, builtHighCut))
         {
             highCutCoeffs = makeSvf (current.highCutHz, 1.4142135f);
             highCutCoeffs.m0 = 0.0f; highCutCoeffs.m1 = 0.0f; highCutCoeffs.m2 = 1.0f;
             builtHighCut = current.highCutHz;
         }
-        if (force || current.midCutDb != builtMidCut)
+        if (force || differs (current.midCutDb, builtMidCut))
         {
             const float A = std::pow (10.0f, -current.midCutDb / 40.0f);   // bell, negative gain
             const float k = 1.0f / (midCutQ * A);
@@ -333,6 +333,9 @@ private:
 
     // ---- Parameter smoothing -------------------------------------------------
 
+    // Exact "has this value changed?" test, written without == on floats
+    static bool differs (float a, float b) { return a < b || a > b; }
+
     static void step (float& value, float targetValue, float maxStep)
     {
         const float diff = targetValue - value;
@@ -342,7 +345,7 @@ private:
     // Frequencies glide in octaves, so a sweep sounds even across the range
     static void stepOctaves (float& hz, float targetHz, float maxOctaves)
     {
-        if (hz == targetHz)
+        if (! differs (hz, targetHz))
             return;
         float o = std::log2 (hz);
         step (o, std::log2 (targetHz), maxOctaves);
