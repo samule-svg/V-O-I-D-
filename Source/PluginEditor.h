@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "ChromaMap.h"
 #include <array>
 
 class ChorusAudioProcessorEditor : public juce::AudioProcessorEditor
@@ -23,6 +24,8 @@ private:
     };
 
     std::array<Knob, 6> knobs;
+    ChromaMap chromaMap;
+    juce::Rectangle<int> mapHeaderArea;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChorusAudioProcessorEditor)
 };

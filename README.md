@@ -10,6 +10,19 @@ A stereo chorus effect plugin (VST3, plus AU on Mac, plus a standalone app), bui
 - **Width**: stereo spread, set by the LFO phase difference between left and right (0–180°)
 - **Mix**: dry/wet balance
 
+## Chromesthesia map
+The bottom of the plugin window turns the sound into colour, live:
+
+- **Note wheel (left):** one segment per note, arranged around the circle of fifths
+  (C red, G orange, D yellow, A green, E cyan, B blue ...). A segment glows brighter the louder
+  that note is in the output, and the centre shows the strongest note. Notes that sound good together
+  sit next to each other, so a major chord lights up a tight cluster of neighbouring colours.
+- **Colour spectrogram (right):** time scrolls right to left, pitch runs bottom to top (lines mark each C),
+  brightness shows loudness, and every pitch is painted in its note's colour. Turn up Depth or Feedback and
+  watch the chorus smear and shimmer the colours.
+
+The map shows the plugin's output (after the chorus) and uses no audio-thread locks, so it can't cause dropouts.
+
 Works on mono tracks, stereo tracks, and mono-in/stereo-out (widens a mono source such as a guitar or vocal into stereo).
 
 ## Download a ready-built plugin
@@ -56,6 +69,7 @@ Then rescan plugins in your DAW. It shows up under the "MyPlugins" manufacturer.
 To try it without a DAW, run the standalone app in the `Standalone/` folder.
 
 ## Tests
-The chorus DSP lives in `Source/ChorusEngine.h` and has unit tests in `tests/` that check timing accuracy,
+The chorus DSP (`Source/ChorusEngine.h`) and the note analysis behind the chromesthesia map
+(`Source/ChromaAnalyzer.h`) have unit tests in `tests/` that check timing accuracy,
 stability at max feedback, click-free knob moves, stereo width, and more. They run automatically on GitHub
 before every build. To run them yourself after building: `ctest --test-dir build -C Release`

@@ -29,6 +29,9 @@ juce_add_plugin(SimpleChorus
 
 target_sources(SimpleChorus PRIVATE
     Source/ChorusEngine.h
+    Source/ChromaAnalyzer.h
+    Source/ChromaMap.h
+    Source/ChromaMap.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
 )
@@ -55,4 +58,27 @@ if(SIMPLECHORUS_BUILD_TESTS)
     add_executable(ChorusEngineTests tests/ChorusEngineTests.cpp)
     target_include_directories(ChorusEngineTests PRIVATE Source)
     add_test(NAME ChorusEngineTests COMMAND ChorusEngineTests)
+
+    add_executable(ChromaAnalyzerTests tests/ChromaAnalyzerTests.cpp)
+    target_include_directories(ChromaAnalyzerTests PRIVATE Source)
+    add_test(NAME ChromaAnalyzerTests COMMAND ChromaAnalyzerTests)
+endif()
+
+# Renders a screenshot of the plugin window (used by the GitHub build on macOS)
+option(SIMPLECHORUS_BUILD_PREVIEW "Build the UI screenshot tool" OFF)
+if(SIMPLECHORUS_BUILD_PREVIEW)
+    juce_add_console_app(SimpleChorusPreview PRODUCT_NAME "SimpleChorusPreview")
+    target_sources(SimpleChorusPreview PRIVATE
+        tools/Preview.cpp
+        Source/PluginProcessor.cpp
+        Source/PluginEditor.cpp
+        Source/ChromaMap.cpp)
+    target_compile_definitions(SimpleChorusPreview PRIVATE
+        "JucePlugin_Name=\"Simple Chorus\""
+        JUCE_MODAL_LOOPS_PERMITTED=1
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0)
+    target_link_libraries(SimpleChorusPreview
+        PRIVATE juce::juce_audio_utils
+        PUBLIC  juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 endif()

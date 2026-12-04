@@ -1,7 +1,7 @@
 #include "PluginEditor.h"
 
 ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
-    : AudioProcessorEditor (&p)
+    : AudioProcessorEditor (&p), chromaMap (p)
 {
     const std::array<std::pair<const char*, const char*>, 6> params {{
         { "rate", "Rate" }, { "depth", "Depth" }, { "delay", "Delay" },
@@ -24,7 +24,9 @@ ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
         k.attachment = std::make_unique<Attachment> (p.apvts, params[i].first, k.slider);
     }
 
-    setSize (540, 300);
+    addAndMakeVisible (chromaMap);
+
+    setSize (560, 560);
 }
 
 void ChorusAudioProcessorEditor::paint (juce::Graphics& g)
@@ -33,12 +35,23 @@ void ChorusAudioProcessorEditor::paint (juce::Graphics& g)
     g.setColour (juce::Colours::white);
     g.setFont (juce::FontOptions (24.0f, juce::Font::bold));
     g.drawText ("Simple Chorus", getLocalBounds().removeFromTop (50), juce::Justification::centred);
+
+    g.setColour (juce::Colours::white.withAlpha (0.7f));
+    g.setFont (juce::FontOptions (13.0f));
+    g.drawText ("CHROMESTHESIA MAP", mapHeaderArea, juce::Justification::centredLeft);
+    g.setColour (juce::Colours::white.withAlpha (0.4f));
+    g.drawText ("notes as colour, circle of fifths", mapHeaderArea, juce::Justification::centredRight);
 }
 
 void ChorusAudioProcessorEditor::resized()
 {
     auto area = getLocalBounds().reduced (10);
     area.removeFromTop (45);
+
+    auto mapArea = area.removeFromBottom (240);
+    mapHeaderArea = mapArea.removeFromTop (20).reduced (4, 0);
+    chromaMap.setBounds (mapArea);
+    area.removeFromBottom (6);
 
     const int cols = 3;
     const int rowHeight = area.getHeight() / 2;

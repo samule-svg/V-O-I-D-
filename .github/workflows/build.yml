@@ -20,10 +20,12 @@ jobs:
 
       - name: Build and run tests (with memory and undefined-behaviour checks)
         run: |
-          g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Wconversion -Werror \
-              -fsanitize=address,undefined -fno-sanitize-recover=all \
-              -ISource tests/ChorusEngineTests.cpp -o chorus-tests
-          ./chorus-tests
+          for test in ChorusEngineTests ChromaAnalyzerTests; do
+            g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Wconversion -Werror \
+                -fsanitize=address,undefined -fno-sanitize-recover=all \
+                -ISource tests/$test.cpp -o $test
+            ./$test
+          done
 
   build:
     needs: test
@@ -38,7 +40,7 @@ jobs:
             cmake_args: ""
           - name: macOS
             os: macos-latest
-            cmake_args: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13
+            cmake_args: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13 -DSIMPLECHORUS_BUILD_PREVIEW=ON
 
     steps:
       - name: Check out code
@@ -55,6 +57,19 @@ jobs:
       - name: Run DSP tests
         shell: bash
         run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Render UI screenshot
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          ./build/SimpleChorusPreview_artefacts/Release/SimpleChorusPreview ui-preview.png
+
+      - name: Upload UI screenshot
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v6
+        with:
+          name: ui-preview
+          path: ui-preview.png
 
       - name: Package
         shell: bash

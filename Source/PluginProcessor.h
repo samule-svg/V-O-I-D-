@@ -37,6 +37,12 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     juce::AudioProcessorValueTreeState apvts;
 
+    // For the chromesthesia map (UI thread only): copies out audio the plugin has
+    // played since the last call. Returns how many samples were copied.
+    int readVisualiserSamples (float* dest, int maxSamples);
+    void discardVisualiserSamples();
+    double getVisualiserSampleRate() const { return vizSampleRate.load(); }
+
 private:
     ChorusEngine::Params readParams() const;
 
@@ -47,7 +53,15 @@ private:
     std::atomic<float>* widthParam    = nullptr;
     std::atomic<float>* mixParam      = nullptr;
 
+    void pushVisualiserSamples (const juce::AudioBuffer<float>& buffer, int numChannels);
+
     ChorusEngine engine;
+
+    // Lock-free hand-off of output audio from the audio thread to the UI
+    static constexpr int vizFifoSize = 1 << 16;
+    juce::AbstractFifo vizFifo { vizFifoSize };
+    std::vector<float> vizBuffer = std::vector<float> ((size_t) vizFifoSize, 0.0f);
+    std::atomic<double> vizSampleRate { 44100.0 };
     std::atomic<bool> snapPending { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChorusAudioProcessor)
