@@ -1,0 +1,54 @@
+# Simple Chorus
+
+A stereo chorus effect plugin (VST3, plus AU on Mac, plus a standalone app), built with JUCE.
+
+## Controls
+- **Rate**: how fast the chorus wobbles (0.05–5 Hz)
+- **Depth**: how far the pitch wobbles (0–10 ms of delay swing)
+- **Delay**: base delay time (5–30 ms). Short values sound tighter, long values sound wider and more doubled.
+- **Feedback**: feeds the output back in for a flanger-ish, resonant sound (−90% to +90%)
+- **Width**: stereo spread, set by the LFO phase difference between left and right (0–180°)
+- **Mix**: dry/wet balance
+
+## Download a ready-built plugin
+Every push to `main` builds the plugin on GitHub for Windows and Mac.
+
+1. Open the **Actions** tab of this repository and click the latest green **Build plugin** run.
+2. Under **Artifacts**, download `SimpleChorus-Windows` or `SimpleChorus-macOS`, then unzip it (and unzip the zip inside it).
+3. Copy the plugin to the folder listed under **Install** below.
+
+Pushing a tag like `v1.0.0` also creates a GitHub Release with both zips attached.
+
+**Mac note:** the plugin isn't code-signed, so macOS may block it. After copying it, run this in Terminal:
+```
+xattr -cr ~/Library/Audio/Plug-Ins/VST3/"Simple Chorus.vst3" ~/Library/Audio/Plug-Ins/Components/"Simple Chorus.component"
+```
+
+## Build it yourself
+
+### What you need
+- **CMake 3.22+**: https://cmake.org/download
+- **Git** (CMake uses it to download JUCE automatically)
+- **Windows:** Visual Studio 2022 Community with the "Desktop development with C++" workload
+- **Mac:** Xcode (or just the command line tools: `xcode-select --install`)
+
+### Build
+Open a terminal (on Windows, use "Developer PowerShell for VS 2022") inside this folder and run:
+
+```
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+```
+
+The first run downloads JUCE, so it takes a few minutes.
+
+### Install
+The built plugin will be in `build/SimpleChorus_artefacts/Release/`.
+
+- **Windows:** copy `VST3/Simple Chorus.vst3` to `C:\Program Files\Common Files\VST3\`
+- **Mac (VST3):** copy `VST3/Simple Chorus.vst3` to `~/Library/Audio/Plug-Ins/VST3/`
+- **Mac (AU, for Logic/GarageBand):** copy `AU/Simple Chorus.component` to `~/Library/Audio/Plug-Ins/Components/`
+
+Then rescan plugins in your DAW. It shows up under the "MyPlugins" manufacturer.
+
+To try it without a DAW, run the standalone app in the `Standalone/` folder.
