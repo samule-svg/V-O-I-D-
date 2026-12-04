@@ -139,6 +139,38 @@ static void testNoSmearing()
     CHECK (far < -90.0f, "nothing should show up 2 kHz away, got " + std::to_string (far) + " dB");
 }
 
+static void testPeakColouring()
+{
+    std::puts ("every pixel of a note's line gets that note's colour (no stripes)");
+    for (double sr : { 44100.0, 48000.0, 96000.0 })
+        for (int midi : { 43, 55, 60, 67, 79, 91 })
+        {
+            ChromaAnalyzer a;
+            a.setSampleRate (sr);
+            const double f = noteHz (midi);
+            feedTones (a, sr, { f }, 0.5f, a.getFftSize());
+            a.analyse();
+            // Rows across the visible width of the line (where it's within 30 dB of its peak)
+            const float peakDb = a.getLevelDbAt ((float) f);
+            for (double cents = -60.0; cents <= 60.0; cents += 5.0)
+            {
+                const float hz = (float) (f * std::pow (2.0, cents / 1200.0));
+                if (a.getLevelDbAt (hz) < peakDb - 30.0f)
+                    continue;
+                const int pc = ChromaAnalyzer::pitchClassOf (a.getPeakHzNear (hz));
+                CHECK (pc == midi % 12, "sr " + std::to_string ((int) sr) + " key " + std::to_string (midi)
+                                        + " at " + std::to_string ((int) cents) + " cents coloured as "
+                                        + ChromaAnalyzer::noteName (pc));
+            }
+            CHECK (std::abs (a.getPeakHzNear ((float) f) - (float) f) < (float) f * 0.003f,
+                   "peak frequency should be found within 5 cents");
+        }
+    ChromaAnalyzer silent;
+    silent.analyse();
+    CHECK (silent.getPeakHzNear (1000.0f) > 0.0f, "silence gives a sane frequency");
+    CHECK (silent.getPeakHzNear (1.0f) == 1.0f && silent.getPeakHzNear (1.0e6f) == 1.0e6f, "out-of-range is passed through");
+}
+
 static void testFadeOut()
 {
     std::puts ("colours fade smoothly when the sound stops");
@@ -188,6 +220,7 @@ int main()
     testChord();
     testLevels();
     testNoSmearing();
+    testPeakColouring();
     testFadeOut();
     testOutOfRangeLookups();
 

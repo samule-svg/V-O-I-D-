@@ -13,41 +13,108 @@ ChorusAudioProcessor::ChorusAudioProcessor()
     feedbackParam = apvts.getRawParameterValue ("feedback");
     widthParam    = apvts.getRawParameterValue ("width");
     mixParam      = apvts.getRawParameterValue ("mix");
+    driveParam    = apvts.getRawParameterValue ("drive");
+    lowCutParam   = apvts.getRawParameterValue ("lowcut");
+    midCutParam   = apvts.getRawParameterValue ("midcut");
+    highCutParam  = apvts.getRawParameterValue ("highcut");
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout ChorusAudioProcessor::createLayout()
 {
     using namespace juce;
     using E = ChorusEngine;
+    using Attr = AudioParameterFloatAttributes;
     std::vector<std::unique_ptr<RangedAudioParameter>> p;
 
-    auto pct = [] (float v, int) { return String (v * 100.0f, 0) + " %"; };
-    auto fromPct = [] (const String& t) { return t.getFloatValue() / 100.0f; };
+    // ---- How values are shown (and typed in) ---------------------------------
+    auto fixed = [] (int decimals, const char* unit)
+    {
+        return [decimals, unit] (float v, int) { return String (v, decimals) + " " + unit; };
+    };
+    auto hz = [] (float v)
+    {
+        return v >= 1000.0f ? String (v / 1000.0f, v >= 10000.0f ? 1 : 2) + " kHz"
+                            : String (roundToInt (v)) + " Hz";
+    };
+    // Accepts "1.2k", "1200", "1.2 kHz", "off", "+45", "-6 dB" ...
+    auto parse = [] (float offValue)
+    {
+        return [offValue] (const String& text)
+        {
+            const auto t = text.trim().toLowerCase();
+            if (t.startsWith ("off"))
+                return offValue;
+            float v = t.retainCharacters ("0123456789.-+").getFloatValue();
+            if (t.containsChar ('k'))
+                v *= 1000.0f;
+            return v;
+        };
+    };
+    const auto degree = String::fromUTF8 ("\xc2\xb0");
 
+    // ---- Modulation (version 1: unchanged since the first release) ----------
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "rate", 1 }, "Rate",
         NormalisableRange<float> (E::minRateHz, E::maxRateHz, 0.01f, 0.5f), 0.8f,
-        AudioParameterFloatAttributes().withLabel ("Hz")));
+        Attr().withStringFromValueFunction (fixed (2, "Hz")).withValueFromStringFunction (parse (0.8f))));
 
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "depth", 1 }, "Depth",
         NormalisableRange<float> (0.0f, E::maxDepthMs, 0.01f), 3.0f,
-        AudioParameterFloatAttributes().withLabel ("ms")));
+        Attr().withStringFromValueFunction (fixed (1, "ms")).withValueFromStringFunction (parse (0.0f))));
 
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "delay", 1 }, "Delay",
         NormalisableRange<float> (E::minBaseDelayMs, E::maxBaseDelayMs, 0.01f), 12.0f,
-        AudioParameterFloatAttributes().withLabel ("ms")));
+        Attr().withStringFromValueFunction (fixed (1, "ms")).withValueFromStringFunction (parse (12.0f))));
 
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "feedback", 1 }, "Feedback",
         NormalisableRange<float> (-E::maxFeedback, E::maxFeedback, 0.01f), 0.0f,
-        AudioParameterFloatAttributes().withStringFromValueFunction (pct)
-                                       .withValueFromStringFunction (fromPct)));
+        Attr().withStringFromValueFunction ([] (float v, int)
+              {
+                  const int percent = roundToInt (v * 100.0f);
+                  return (percent > 0 ? "+" : "") + String (percent) + " %";
+              })
+              .withValueFromStringFunction ([] (const String& t)
+              {
+                  return t.retainCharacters ("0123456789.-+").getFloatValue() / 100.0f;
+              })));
 
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "width", 1 }, "Width",
         NormalisableRange<float> (0.0f, 180.0f, 1.0f), 90.0f,
-        AudioParameterFloatAttributes().withLabel ("deg")));
+        Attr().withStringFromValueFunction ([degree] (float v, int) { return String (roundToInt (v)) + degree; })
+              .withValueFromStringFunction (parse (90.0f))));
 
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "mix", 1 }, "Mix",
         NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f,
-        AudioParameterFloatAttributes().withLabel ("%")));
+        Attr().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " %"; })
+              .withValueFromStringFunction (parse (0.0f))));
+
+    // ---- Tone (version 2: added later, so hosts keep the old ones in place) --
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "drive", 2 }, "Drive",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f,
+        Attr().withStringFromValueFunction ([] (float v, int) { return v <= 0.0f ? String ("Off") : String (roundToInt (v)) + " %"; })
+              .withValueFromStringFunction (parse (0.0f))));
+
+    NormalisableRange<float> lowCutRange (E::minLowCutHz, E::maxLowCutHz, 1.0f);
+    lowCutRange.setSkewForCentre (140.0f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "lowcut", 2 }, "Low Cut",
+        lowCutRange, E::minLowCutHz,
+        Attr().withStringFromValueFunction ([hz] (float v, int) { return v <= E::minLowCutHz ? String ("Off") : hz (v); })
+              .withValueFromStringFunction (parse (E::minLowCutHz))));
+
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "midcut", 2 }, "Mid Cut",
+        NormalisableRange<float> (0.0f, E::maxMidCutDb, 0.1f), 0.0f,
+        Attr().withStringFromValueFunction ([] (float v, int) { return v <= 0.0f ? String ("Off") : "-" + String (v, 1) + " dB"; })
+              .withValueFromStringFunction ([] (const String& t)
+              {
+                  return t.trim().toLowerCase().startsWith ("off") ? 0.0f
+                       : std::abs (t.retainCharacters ("0123456789.").getFloatValue());
+              })));
+
+    NormalisableRange<float> highCutRange (E::minHighCutHz, E::maxHighCutHz, 10.0f);
+    highCutRange.setSkewForCentre (4500.0f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "highcut", 2 }, "High Cut",
+        highCutRange, E::maxHighCutHz,
+        Attr().withStringFromValueFunction ([hz] (float v, int) { return v >= E::maxHighCutHz ? String ("Off") : hz (v); })
+              .withValueFromStringFunction (parse (E::maxHighCutHz))));
 
     return { p.begin(), p.end() };
 }
@@ -73,6 +140,10 @@ ChorusEngine::Params ChorusAudioProcessor::readParams() const
     p.feedback = feedbackParam->load();
     p.widthDeg = widthParam->load();
     p.mix      = mixParam->load() * 0.01f;   // knob is 0-100 %
+    p.drive     = driveParam->load() * 0.01f; // knob is 0-100 %
+    p.lowCutHz  = lowCutParam->load();
+    p.midCutDb  = midCutParam->load();
+    p.highCutHz = highCutParam->load();
     return p;
 }
 

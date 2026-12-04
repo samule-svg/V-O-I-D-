@@ -2,10 +2,25 @@
 
 // The chorus DSP on its own, with no JUCE dependency, so it can be unit-tested
 // (see tests/ChorusEngineTests.cpp). PluginProcessor wraps this class.
+//
+// Signal flow (per channel):
+//
+//   in ──┬───────────────────────────────────────────────── x dry ──┐
+//        │                                                           + ── out
+//        └─> [modulated delay] ─┬─> Drive ─> Low Cut ─> Mid Cut ─> High Cut ── x wet ──┘
+//               ^               │
+//               └── feedback ───┘
+//
+// Low Cut at its minimum and High Cut at its maximum are "off" (a true bypass).
+// Drive and the three filters shape only the chorus voices (the "wet" signal),
+// so Mix = 0 % always gives the untouched dry signal. Feedback is taken before
+// Drive so the loop can never run away.
 
 #include <algorithm>
 #include <cmath>
 #include <vector>
+
+#include "Oversampler2x.h"
 
 class ChorusEngine
 {
@@ -17,16 +32,28 @@ public:
     static constexpr float minBaseDelayMs = 5.0f;
     static constexpr float maxBaseDelayMs = 30.0f;
     static constexpr float maxFeedback    = 0.9f;
+    static constexpr float maxDriveDb     = 24.0f;    // input gain into the saturator at 100 %
+    static constexpr float minLowCutHz    = 20.0f;
+    static constexpr float maxLowCutHz    = 1000.0f;
+    static constexpr float minHighCutHz   = 1000.0f;
+    static constexpr float maxHighCutHz   = 20000.0f;
+    static constexpr float maxMidCutDb    = 18.0f;
+    static constexpr float midCutHz       = 800.0f;   // centre of the mid scoop
+    static constexpr float midCutQ        = 0.7f;     // wide, musical scoop
     static constexpr int   maxChannels    = 2;
 
     struct Params
     {
-        float rateHz   = 0.8f;
-        float depthMs  = 3.0f;
-        float delayMs  = 12.0f;
-        float feedback = 0.0f;   // -0.9 .. 0.9
-        float widthDeg = 90.0f;  // LFO phase offset of right channel
-        float mix      = 0.5f;   // 0 .. 1
+        float rateHz    = 0.8f;
+        float depthMs   = 3.0f;
+        float delayMs   = 12.0f;
+        float feedback  = 0.0f;      // -0.9 .. 0.9
+        float widthDeg  = 90.0f;     // LFO phase offset of right channel
+        float mix       = 0.5f;      // 0 .. 1
+        float drive     = 0.0f;      // 0 .. 1
+        float lowCutHz  = 20.0f;
+        float highCutHz = 20000.0f;
+        float midCutDb  = 0.0f;      // 0 .. 18 dB of cut
     };
 
     void prepare (double sampleRate, int numChannels)
@@ -41,6 +68,7 @@ public:
 
         smoothingStep = (float) (1.0 / (smoothingSeconds * sr));
         current = target;
+        updateFilters (true);
         reset();
     }
 
@@ -48,22 +76,37 @@ public:
     {
         for (auto& b : buffers)
             std::fill (b.begin(), b.end(), 0.0f);
+        for (auto& c : chanState)
+        {
+            c.lowCut = c.midCut = c.highCut = {};
+            c.oversampler.reset();
+            c.prevDriven = 0.0;
+            c.prevLogCosh = 0.0;
+        }
         writePos = 0;
         lfoPhase = 0.0;
     }
 
     void setParams (const Params& p)
     {
-        target.rateHz   = std::clamp (p.rateHz, minRateHz, maxRateHz);
-        target.depthMs  = std::clamp (p.depthMs, 0.0f, maxDepthMs);
-        target.delayMs  = std::clamp (p.delayMs, minBaseDelayMs, maxBaseDelayMs);
-        target.feedback = std::clamp (p.feedback, -maxFeedback, maxFeedback);
-        target.widthDeg = std::clamp (p.widthDeg, 0.0f, 180.0f);
-        target.mix      = std::clamp (p.mix, 0.0f, 1.0f);
+        target.rateHz    = std::clamp (p.rateHz, minRateHz, maxRateHz);
+        target.depthMs   = std::clamp (p.depthMs, 0.0f, maxDepthMs);
+        target.delayMs   = std::clamp (p.delayMs, minBaseDelayMs, maxBaseDelayMs);
+        target.feedback  = std::clamp (p.feedback, -maxFeedback, maxFeedback);
+        target.widthDeg  = std::clamp (p.widthDeg, 0.0f, 180.0f);
+        target.mix       = std::clamp (p.mix, 0.0f, 1.0f);
+        target.drive     = std::clamp (p.drive, 0.0f, 1.0f);
+        target.lowCutHz  = std::clamp (p.lowCutHz, minLowCutHz, maxLowCutHz);
+        target.highCutHz = std::clamp (p.highCutHz, minHighCutHz, maxHighCutHz);
+        target.midCutDb  = std::clamp (p.midCutDb, 0.0f, maxMidCutDb);
     }
 
     // Jump straight to the target values (used after loading a preset / on prepare)
-    void snapToTarget() { current = target; }
+    void snapToTarget()
+    {
+        current = target;
+        updateFilters (true);
+    }
 
     // Processes numChannels channels in place. Channel pointers may not be null.
     void process (float* const* channelData, int numChannels, int numSamples)
@@ -78,6 +121,7 @@ public:
         for (int i = 0; i < numSamples; ++i)
         {
             smooth();
+            updateFilters (false);
 
             const float widthRad = current.widthDeg * 0.017453292519943295f;
             const float wetGain = current.mix;
@@ -91,14 +135,19 @@ public:
                 const float lfo = (float) std::sin (lfoPhase + offset);
 
                 const float delayMs = current.delayMs + current.depthMs * 0.5f * (1.0f + lfo);
-                const float wet = readDelay (ch, delayMs * msToSamples);
+                const float delayed = readDelay (ch, delayMs * msToSamples);
 
-                float toWrite = in + current.feedback * wet;
+                float toWrite = in + current.feedback * delayed;
                 // Safety net: never let a NaN/inf from the host poison the delay line
                 if (! std::isfinite (toWrite))
                     toWrite = 0.0f;
                 buffers[(size_t) ch][(size_t) writePos] = toWrite;
 
+                // The drive path runs through the oversampler, which adds a fixed delay.
+                // Feed it a slightly earlier read so it lines up exactly with 'delayed'.
+                const float early = readDelay (ch, delayMs * msToSamples - driveLatency);
+
+                const float wet = shapeWet (chanState[(size_t) ch], delayed, early);
                 channelData[ch][i] = in * dryGain + wet * wetGain;
             }
 
@@ -121,7 +170,139 @@ public:
 
     int getBufferSize() const { return bufferSize; }
 
+    // ---- Saturation curve, public so tests can compare against it ----------
+
+    // log(cosh(u)), written so it never overflows for large u
+    static double logCosh (double u)
+    {
+        const double a = std::abs (u);
+        return a + std::log1p (std::exp (-2.0 * a)) - 0.6931471805599453;
+    }
+
+    // Gain that keeps a -12 dBFS signal at about the same level at any drive
+    static float driveMakeup (float inputGain)
+    {
+        return 0.25f / std::tanh (0.25f * inputGain);
+    }
+
 private:
+    // ---- Wet-path tone shaping -------------------------------------------
+
+    // Topology-preserving state-variable filter (Cytomic / A. Simper). Stays
+    // stable and click-free while its frequency is being moved.
+    struct SvfCoeffs { float a1 = 1, a2 = 0, a3 = 0, m0 = 1, m1 = 0, m2 = 0; };
+    struct SvfState  { float ic1 = 0, ic2 = 0; };
+
+    struct ChannelState
+    {
+        SvfState lowCut, midCut, highCut;
+        Oversampler2x oversampler;
+        double prevDriven = 0.0;   // previous saturator input (oversampled), for anti-aliasing
+        double prevLogCosh = 0.0;  // logCosh (prevDriven), cached
+    };
+
+    static float runSvf (const SvfCoeffs& c, SvfState& s, float v0)
+    {
+        const float v3 = v0 - s.ic2;
+        const float v1 = c.a1 * s.ic1 + c.a2 * v3;
+        const float v2 = s.ic2 + c.a2 * s.ic1 + c.a3 * v3;
+        s.ic1 = 2.0f * v1 - s.ic1;
+        s.ic2 = 2.0f * v2 - s.ic2;
+        return c.m0 * v0 + c.m1 * v1 + c.m2 * v2;
+    }
+
+    SvfCoeffs makeSvf (float hz, float k) const
+    {
+        const float nyquistSafe = (float) (0.45 * sr);
+        const float g = (float) std::tan (3.141592653589793 * std::min (hz, nyquistSafe) / sr);
+        SvfCoeffs c;
+        c.a1 = 1.0f / (1.0f + g * (g + k));
+        c.a2 = g * c.a1;
+        c.a3 = g * c.a2;
+        return c;
+    }
+
+    void updateFilters (bool force)
+    {
+        if (force || current.drive != builtDrive)
+        {
+            driveGain = std::pow (10.0f, current.drive * maxDriveDb / 20.0f);
+            driveMakeupGain = driveMakeup (driveGain);
+            builtDrive = current.drive;
+        }
+        if (force || current.lowCutHz != builtLowCut)
+        {
+            const float k = 1.4142135f;   // Butterworth, 12 dB/octave
+            lowCutCoeffs = makeSvf (current.lowCutHz, k);
+            lowCutCoeffs.m0 = 1.0f; lowCutCoeffs.m1 = -k; lowCutCoeffs.m2 = -1.0f;
+            builtLowCut = current.lowCutHz;
+        }
+        if (force || current.highCutHz != builtHighCut)
+        {
+            highCutCoeffs = makeSvf (current.highCutHz, 1.4142135f);
+            highCutCoeffs.m0 = 0.0f; highCutCoeffs.m1 = 0.0f; highCutCoeffs.m2 = 1.0f;
+            builtHighCut = current.highCutHz;
+        }
+        if (force || current.midCutDb != builtMidCut)
+        {
+            const float A = std::pow (10.0f, -current.midCutDb / 40.0f);   // bell, negative gain
+            const float k = 1.0f / (midCutQ * A);
+            midCutCoeffs = makeSvf (midCutHz, k);
+            midCutCoeffs.m0 = 1.0f; midCutCoeffs.m1 = k * (A * A - 1.0f); midCutCoeffs.m2 = 0.0f;
+            builtMidCut = current.midCutDb;
+        }
+    }
+
+    // Saturates one oversampled sample. First-order antiderivative anti-aliasing
+    // (ADAA) averages tanh between samples instead of point-sampling it.
+    static double adaaTanh (double u, double& prev, double& prevF)
+    {
+        const double f = logCosh (u);
+        const double du = u - prev;
+        const double out = std::abs (du) > 1.0e-5 ? (f - prevF) / du
+                                                  : std::tanh (0.5 * (u + prev));
+        prev = u;
+        prevF = f;
+        return out;
+    }
+
+    // x: the delayed signal; early: the same signal read 'driveLatency' samples sooner
+    float shapeWet (ChannelState& s, float x, float early) const
+    {
+        // The saturator always runs (2x oversampled + ADAA) so it is warmed up and
+        // perfectly in time when Drive is turned up; at 0 % its output is simply not used.
+        float a, b;
+        s.oversampler.upsample (early, a, b);
+        a = (float) adaaTanh ((double) (driveGain * a), s.prevDriven, s.prevLogCosh) * driveMakeupGain;
+        b = (float) adaaTanh ((double) (driveGain * b), s.prevDriven, s.prevLogCosh) * driveMakeupGain;
+        const float shaped = s.oversampler.downsample (a, b);
+
+        // Drive blends clean -> saturated, so 0 % is exactly the clean signal
+        float y = x + current.drive * (shaped - x);
+
+        // Low Cut fully down and High Cut fully up mean "off": the filter is skipped,
+        // so the extremes are a true bypass. Their states are kept in the condition a
+        // running filter would have, so switching them back on never clicks.
+        if (current.lowCutHz > minLowCutHz)
+            y = runSvf (lowCutCoeffs, s.lowCut, y);
+        else
+            s.lowCut = {};                       // high-pass at rest: passes the signal as-is
+
+        if (current.midCutDb > 0.0f)
+            y = runSvf (midCutCoeffs, s.midCut, y);
+        else
+            s.midCut = {};                       // bell at rest
+
+        if (current.highCutHz < maxHighCutHz)
+            y = runSvf (highCutCoeffs, s.highCut, y);
+        else
+            s.highCut = { 0.0f, y };             // low-pass settled on the current sample
+
+        return y;
+    }
+
+    // ---- Delay line ----------------------------------------------------------
+
     // 4-point, 3rd-order Hermite interpolation. Smoother than linear: keeps highs
     // and avoids the dull/"zippery" sound linear interpolation gives a moving delay.
     float readDelay (int ch, float delaySamples) const
@@ -150,10 +331,22 @@ private:
         return ((c3 * t + c2) * t + c1) * t + y1;
     }
 
+    // ---- Parameter smoothing -------------------------------------------------
+
     static void step (float& value, float targetValue, float maxStep)
     {
         const float diff = targetValue - value;
         value = (std::abs (diff) <= maxStep) ? targetValue : value + std::copysign (maxStep, diff);
+    }
+
+    // Frequencies glide in octaves, so a sweep sounds even across the range
+    static void stepOctaves (float& hz, float targetHz, float maxOctaves)
+    {
+        if (hz == targetHz)
+            return;
+        float o = std::log2 (hz);
+        step (o, std::log2 (targetHz), maxOctaves);
+        hz = (std::abs (o - std::log2 (targetHz)) < 1.0e-6f) ? targetHz : std::exp2 (o);
     }
 
     // Moves each parameter toward its target so knob moves never click.
@@ -167,12 +360,22 @@ private:
         step (current.feedback, target.feedback, 2.0f * maxFeedback * smoothingStep);
         step (current.widthDeg, target.widthDeg, 180.0f * smoothingStep);
         step (current.mix,      target.mix,      smoothingStep);
+        step (current.drive,    target.drive,    smoothingStep);
+        step (current.midCutDb, target.midCutDb, maxMidCutDb * smoothingStep);
+        stepOctaves (current.lowCutHz,  target.lowCutHz,  std::log2 (maxLowCutHz / minLowCutHz) * smoothingStep);
+        stepOctaves (current.highCutHz, target.highCutHz, std::log2 (maxHighCutHz / minHighCutHz) * smoothingStep);
     }
 
     static constexpr double smoothingSeconds = 0.05;
+    // Oversampler delay + ADAA's half-sample (at 2x) delay, in base-rate samples
+    static constexpr float driveLatency = Oversampler2x::latencySamples + 0.25f;
 
     Params target, current;
     std::vector<float> buffers[maxChannels];
+    ChannelState chanState[maxChannels];
+    SvfCoeffs lowCutCoeffs, midCutCoeffs, highCutCoeffs;
+    float builtLowCut = -1.0f, builtHighCut = -1.0f, builtMidCut = -1.0f, builtDrive = -1.0f;
+    float driveGain = 1.0f, driveMakeupGain = 1.0f;
     double sr = 44100.0;
     int channels = 2;
     int bufferSize = 0;

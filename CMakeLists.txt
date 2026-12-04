@@ -29,6 +29,7 @@ juce_add_plugin(SimpleChorus
 
 target_sources(SimpleChorus PRIVATE
     Source/ChorusEngine.h
+    Source/Oversampler2x.h
     Source/ChromaAnalyzer.h
     Source/ChromaMap.h
     Source/ChromaMap.cpp

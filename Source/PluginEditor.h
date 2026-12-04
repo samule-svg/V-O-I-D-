@@ -4,14 +4,27 @@
 #include "ChromaMap.h"
 #include <array>
 
+// Custom look for the knobs and their value boxes
+class ChorusLookAndFeel : public juce::LookAndFeel_V4
+{
+public:
+    ChorusLookAndFeel();
+
+    void drawRotarySlider (juce::Graphics&, int x, int y, int width, int height, float sliderPos,
+                           float startAngle, float endAngle, juce::Slider&) override;
+    juce::Label* createSliderTextBox (juce::Slider&) override;
+};
+
 class ChorusAudioProcessorEditor : public juce::AudioProcessorEditor
 {
 public:
     explicit ChorusAudioProcessorEditor (ChorusAudioProcessor&);
-    ~ChorusAudioProcessorEditor() override = default;
+    ~ChorusAudioProcessorEditor() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;
+
+    static constexpr int knobsPerRow = 5;
 
 private:
     using Attachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -23,9 +36,11 @@ private:
         std::unique_ptr<Attachment> attachment;
     };
 
-    std::array<Knob, 6> knobs;
+    ChorusLookAndFeel lookAndFeel;   // declared first so it outlives the knobs
+    std::array<Knob, 10> knobs;
     ChromaMap chromaMap;
-    juce::Rectangle<int> mapHeaderArea;
+
+    juce::Rectangle<int> headerArea, modulationArea, toneArea, mapHeaderArea;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChorusAudioProcessorEditor)
 };

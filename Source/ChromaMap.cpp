@@ -2,13 +2,17 @@
 
 namespace
 {
-    const juce::Colour background (0xff12151d);
+    const juce::Colour panelTop    (0xff151a25);
+    const juce::Colour panelBottom (0xff0c0f15);
+    const juce::Colour plotBack    (0xff07090d);
+    const juce::Colour hairline    (0x1affffff);
     constexpr float twoPi = juce::MathConstants<float>::twoPi;
+    constexpr float cornerRadius = 8.0f;
 }
 
 ChromaMap::ChromaMap (ChorusAudioProcessor& p) : processor (p)
 {
-    setOpaque (true);
+    setOpaque (false);
     analyzer.setSampleRate (processor.getVisualiserSampleRate());
     processor.discardVisualiserSamples();
     startTimerHz (framesPerSecond);
@@ -19,41 +23,37 @@ ChromaMap::~ChromaMap()
     stopTimer();
 }
 
-juce::Colour ChromaMap::colourForNote (int pitchClass, float brightness)
+juce::Colour ChromaMap::colourForNote (int pitchClass, float brightness, float saturation)
 {
-    return juce::Colour::fromHSV (ChromaAnalyzer::hueOf (pitchClass), 0.85f,
+    return juce::Colour::fromHSV (ChromaAnalyzer::hueOf (pitchClass), juce::jlimit (0.0f, 1.0f, saturation),
                                   juce::jlimit (0.0f, 1.0f, brightness), 1.0f);
 }
 
 void ChromaMap::resized()
 {
-    auto area = getLocalBounds().reduced (8);
+    auto area = getLocalBounds().reduced (12);
     wheelArea = area.removeFromLeft (area.getHeight());
-    area.removeFromLeft (10);
+    area.removeFromLeft (16);
+    area.removeFromLeft (26);           // gutter for the note labels
     spectroArea = area;
 
-    // Fresh, black spectrogram at the new size
     if (spectroArea.getWidth() > 0 && spectroArea.getHeight() > 1)
     {
         spectrogram = juce::Image (juce::Image::RGB, spectroArea.getWidth(), spectroArea.getHeight(), true);
+        spectrogram.clear (spectrogram.getBounds(), plotBack);
 
-        // Pre-compute each row's frequency and note colour (they never change)
         const int h = spectroArea.getHeight();
         rowHz.resize ((size_t) h);
-        rowColours.resize ((size_t) h);
         for (int y = 0; y < h; ++y)
         {
             const float proportion = 1.0f - (float) y / (float) (h - 1);   // 0 = bottom
-            const float hz = specMinHz * std::pow (specMaxHz / specMinHz, proportion);
-            rowHz[(size_t) y] = hz;
-            rowColours[(size_t) y] = colourForNote (ChromaAnalyzer::pitchClassOf (hz), 1.0f);
+            rowHz[(size_t) y] = specMinHz * std::pow (specMaxHz / specMinHz, proportion);
         }
     }
     else
     {
         spectrogram = {};
         rowHz.clear();
-        rowColours.clear();
     }
 }
 
@@ -68,6 +68,21 @@ void ChromaMap::timerCallback()
     analyzer.analyse();
     addSpectrogramColumns (pixelsPerFrame);
     repaint();
+}
+
+juce::Colour ChromaMap::pixelColour (float hz) const
+{
+    // -84 dB is black, -18 dB and up is full brightness
+    const float level = juce::jlimit (0.0f, 1.0f, (analyzer.getLevelDbAt (hz) + 84.0f) / 66.0f);
+    const float v = std::pow (level, 1.6f);
+    if (v <= 0.002f)
+        return plotBack;
+
+    // Colour comes from the note this pixel's peak belongs to; the loudest spots
+    // lose some saturation so they bloom toward white, like a light source.
+    const int pc = ChromaAnalyzer::pitchClassOf (analyzer.getPeakHzNear (hz));
+    const auto c = colourForNote (pc, v, 0.95f - 0.55f * v * v * v);
+    return plotBack.interpolatedWith (c, juce::jmin (1.0f, v * 1.4f));
 }
 
 void ChromaMap::addSpectrogramColumns (int count)
@@ -85,9 +100,7 @@ void ChromaMap::addSpectrogramColumns (int count)
     juce::Image::BitmapData pixels (spectrogram, w - count, 0, count, h, juce::Image::BitmapData::writeOnly);
     for (int y = 0; y < h; ++y)
     {
-        const float db = analyzer.getLevelDbAt (rowHz[(size_t) y]);
-        const float level = juce::jlimit (0.0f, 1.0f, (db + 90.0f) / 80.0f);   // -90 dB dark .. -10 dB full
-        const auto colour = juce::Colours::black.interpolatedWith (rowColours[(size_t) y], level * level);
+        const auto colour = pixelColour (rowHz[(size_t) y]);
         for (int x = 0; x < count; ++x)
             pixels.setPixelColour (x, y, colour);
     }
@@ -96,88 +109,144 @@ void ChromaMap::addSpectrogramColumns (int count)
 float ChromaMap::yForHz (float hz) const
 {
     const float proportion = std::log (hz / specMinHz) / std::log (specMaxHz / specMinHz);
-    return (float) spectroArea.getBottom() - proportion * (float) (spectroArea.getHeight() - 1);
+    return (float) spectroArea.getBottom() - 1.0f - proportion * (float) (spectroArea.getHeight() - 1);
 }
 
 void ChromaMap::paint (juce::Graphics& g)
 {
-    g.fillAll (background);
+    const auto bounds = getLocalBounds().toFloat();
 
-    if (spectrogram.isValid())
-        g.drawImageAt (spectrogram, spectroArea.getX(), spectroArea.getY());
+    // Panel with a soft vertical gradient and a hairline border
+    g.setGradientFill (juce::ColourGradient (panelTop, 0.0f, bounds.getY(), panelBottom, 0.0f, bounds.getBottom(), false));
+    g.fillRoundedRectangle (bounds, cornerRadius);
+    g.setColour (hairline);
+    g.drawRoundedRectangle (bounds.reduced (0.5f), cornerRadius, 1.0f);
 
-    drawSpectrogramGrid (g);
+    drawSpectrogramFrame (g);
     drawWheel (g, wheelArea.toFloat());
 }
 
-void ChromaMap::drawSpectrogramGrid (juce::Graphics& g) const
+void ChromaMap::drawSpectrogramFrame (juce::Graphics& g) const
 {
-    // A faint line at every C, labelled with its octave (C1 ... C9)
-    g.setFont (juce::FontOptions (11.0f));
-    for (int octave = 1; octave <= 9; ++octave)
-    {
-        const float hz = 16.3516f * std::pow (2.0f, (float) octave);
-        if (hz < specMinHz || hz > specMaxHz)
-            continue;
+    const auto plot = spectroArea.toFloat();
 
-        const float y = yForHz (hz);
-        g.setColour (juce::Colours::white.withAlpha (0.12f));
-        g.drawHorizontalLine ((int) y, (float) spectroArea.getX(), (float) spectroArea.getRight());
-        g.setColour (juce::Colours::white.withAlpha (0.55f));
-        g.drawText ("C" + juce::String (octave), spectroArea.getX() + 3, (int) y - 13, 30, 12,
-                    juce::Justification::left);
+    {
+        // Spectrogram clipped to rounded corners
+        juce::Graphics::ScopedSaveState state (g);
+        juce::Path clip;
+        clip.addRoundedRectangle (plot, 5.0f);
+        g.reduceClipRegion (clip);
+
+        g.setColour (plotBack);
+        g.fillRect (plot);
+        if (spectrogram.isValid())
+            g.drawImageAt (spectrogram, spectroArea.getX(), spectroArea.getY());
+
+        // Older history fades away to the left
+        g.setGradientFill (juce::ColourGradient (plotBack, plot.getX(), 0.0f,
+                                                 plotBack.withAlpha (0.0f), plot.getX() + plot.getWidth() * 0.3f, 0.0f, false));
+        g.fillRect (plot.withWidth (plot.getWidth() * 0.3f));
+
+        // Octave grid
+        for (int octave = 2; octave <= 7; ++octave)
+        {
+            const float y = yForHz (16.3516f * std::pow (2.0f, (float) octave));
+            g.setColour (juce::Colours::white.withAlpha (0.06f));
+            g.drawHorizontalLine (juce::roundToInt (y), plot.getX(), plot.getRight());
+        }
+
+        // "Now" edge
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.0f), plot.getRight() - 14.0f, 0.0f,
+                                                 juce::Colours::white.withAlpha (0.10f), plot.getRight(), 0.0f, false));
+        g.fillRect (plot.withLeft (plot.getRight() - 14.0f));
     }
 
-    g.setColour (juce::Colours::white.withAlpha (0.25f));
-    g.drawRect (spectroArea);
+    g.setColour (hairline);
+    g.drawRoundedRectangle (plot.expanded (0.5f), 5.5f, 1.0f);
+
+    // Octave labels in the gutter, each tinted with C's colour
+    g.setFont (juce::FontOptions (10.5f));
+    for (int octave = 1; octave <= 8; ++octave)
+    {
+        const float y = yForHz (16.3516f * std::pow (2.0f, (float) octave));
+        g.setColour (juce::Colours::white.withAlpha (0.45f));
+        g.drawText ("C" + juce::String (octave),
+                    juce::Rectangle<float> (plot.getX() - 28.0f, y - 7.0f, 24.0f, 14.0f),
+                    juce::Justification::centredRight);
+    }
 }
 
 void ChromaMap::drawWheel (juce::Graphics& g, juce::Rectangle<float> area) const
 {
-    const auto square = area.withSizeKeepingCentre (juce::jmin (area.getWidth(), area.getHeight()),
-                                                    juce::jmin (area.getWidth(), area.getHeight())).reduced (2.0f);
+    const float side = juce::jmin (area.getWidth(), area.getHeight());
+    const auto square = area.withSizeKeepingCentre (side, side).reduced (6.0f);
     const auto centre = square.getCentre();
     const float outerR = square.getWidth() * 0.5f;
-    const float innerR = outerR * 0.52f;
+    const float innerR = outerR * 0.56f;
     const float labelR = (outerR + innerR) * 0.5f;
     const float segment = twoPi / 12.0f;
+    const float gap = 0.035f;   // radians between segments
 
-    g.setFont (juce::FontOptions (juce::jmax (9.0f, outerR * 0.14f), juce::Font::bold));
+    // Faint track behind everything
+    g.setColour (juce::Colours::white.withAlpha (0.035f));
+    g.fillEllipse (square.expanded (4.0f));
+
+    g.setFont (juce::FontOptions (juce::jmax (9.0f, outerR * 0.13f), juce::Font::bold));
 
     // Walk the circle of fifths clockwise from C at the top: C G D A E B F# C# G# D# A# F
     for (int step = 0; step < 12; ++step)
     {
         const int pc = (step * 7) % 12;
         const float level = analyzer.getChroma (pc);
-        const float start = ((float) step - 0.5f) * segment;
+        const float start = ((float) step - 0.5f) * segment + gap * 0.5f;
+        const float end = start + segment - gap;
+
+        // Glow just outside the segment when the note is sounding
+        if (level > 0.25f)
+        {
+            juce::Path halo;
+            halo.addCentredArc (centre.x, centre.y, outerR + 3.0f, outerR + 3.0f, 0.0f, start, end, true);
+            g.setColour (colourForNote (pc, 1.0f).withAlpha (0.45f * (level - 0.25f) / 0.75f));
+            g.strokePath (halo, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
 
         juce::Path slice;
-        slice.addPieSegment (square, start, start + segment, innerR / outerR);
+        slice.addPieSegment (square, start, end, innerR / outerR);
 
-        g.setColour (colourForNote (pc, 0.16f + 0.84f * level));
+        // Radial gradient: brighter toward the rim
+        const float v = 0.13f + 0.87f * level;
+        const juce::Point<float> rim (centre.x + outerR * std::sin ((start + end) * 0.5f),
+                                      centre.y - outerR * std::cos ((start + end) * 0.5f));
+        g.setGradientFill (juce::ColourGradient (colourForNote (pc, v * 0.55f), centre.x, centre.y,
+                                                 colourForNote (pc, v), rim.x, rim.y, true));
         g.fillPath (slice);
-        g.setColour (background);
-        g.strokePath (slice, juce::PathStrokeType (1.5f));
 
-        const float mid = start + segment * 0.5f;
+        const float mid = (start + end) * 0.5f;
         const juce::Point<float> labelPos (centre.x + labelR * std::sin (mid), centre.y - labelR * std::cos (mid));
-        g.setColour (level > 0.6f ? juce::Colours::black.withAlpha (0.8f) : juce::Colours::white.withAlpha (0.75f));
-        g.drawText (ChromaAnalyzer::noteName (pc),
-                    juce::Rectangle<float> (40.0f, 20.0f).withCentre (labelPos),
+        g.setColour (level > 0.65f ? juce::Colours::black.withAlpha (0.75f) : juce::Colours::white.withAlpha (0.55f + 0.4f * level));
+        g.drawText (ChromaAnalyzer::noteName (pc), juce::Rectangle<float> (40.0f, 20.0f).withCentre (labelPos),
                     juce::Justification::centred);
     }
 
-    // Centre: the strongest note right now
+    // Centre: dark disc, ring and name in the strongest note's colour
     const int dominant = analyzer.getDominantPitchClass();
     const float strength = analyzer.getChroma (dominant);
-    const auto core = juce::Rectangle<float> (innerR * 1.8f, innerR * 1.8f).withCentre (centre);
+    const bool active = strength > 0.05f;
+    const auto core = juce::Rectangle<float> (innerR * 1.84f, innerR * 1.84f).withCentre (centre);
 
-    g.setColour (strength > 0.05f ? colourForNote (dominant, 0.2f + 0.8f * strength)
-                                  : juce::Colour (0xff1e2230));
+    g.setColour (juce::Colour (0xff0b0e14));
     g.fillEllipse (core);
+    g.setColour (active ? colourForNote (dominant, 0.35f + 0.65f * strength).withAlpha (0.9f)
+                        : juce::Colours::white.withAlpha (0.08f));
+    g.drawEllipse (core.reduced (1.5f), 2.5f);
 
-    g.setColour (strength > 0.6f ? juce::Colours::black.withAlpha (0.85f) : juce::Colours::white);
-    g.setFont (juce::FontOptions (innerR * 0.6f, juce::Font::bold));
-    g.drawText (strength > 0.05f ? juce::String (ChromaAnalyzer::noteName (dominant)) : juce::String ("-"),
-                core, juce::Justification::centred);
+    g.setColour (active ? colourForNote (dominant, 0.5f + 0.5f * strength, 0.75f) : juce::Colours::white.withAlpha (0.25f));
+    g.setFont (juce::FontOptions (innerR * 0.62f, juce::Font::bold));
+    g.drawText (active ? juce::String (ChromaAnalyzer::noteName (dominant)) : juce::String ("-"),
+                core.translated (0.0f, -innerR * 0.08f), juce::Justification::centred);
+
+    g.setColour (juce::Colours::white.withAlpha (0.35f));
+    g.setFont (juce::FontOptions (juce::jmax (8.0f, innerR * 0.15f)));
+    g.drawText ("DOMINANT", core.withTrimmedTop (core.getHeight() * 0.62f).withHeight (innerR * 0.22f),
+                juce::Justification::centred);
 }

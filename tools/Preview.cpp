@@ -37,6 +37,19 @@ int main (int argc, char* argv[])
     constexpr int blockSize = 1600;   // 1/30 s, matching the map's frame rate
 
     ChorusAudioProcessor processor;
+
+    // Show the Tone section in use
+    auto set = [&processor] (const char* id, float value)
+    {
+        if (auto* param = processor.apvts.getParameter (id))
+            param->setValueNotifyingHost (param->convertTo0to1 (value));
+    };
+    set ("drive", 35.0f);
+    set ("lowcut", 120.0f);
+    set ("midcut", 4.5f);
+    set ("highcut", 9000.0f);
+    set ("feedback", 0.25f);
+
     processor.prepareToPlay (sampleRate, blockSize);
     std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
 

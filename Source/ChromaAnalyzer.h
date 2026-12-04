@@ -146,6 +146,31 @@ public:
         return levelDb[(size_t) k] + t * (levelDb[(size_t) k + 1] - levelDb[(size_t) k]);
     }
 
+    // The frequency of the spectral peak that 'hz' sits on (walks uphill from hz's
+    // FFT bin, then refines with parabolic interpolation). Used to colour a whole
+    // note's line in one colour instead of striping it across neighbouring notes.
+    float getPeakHzNear (float hz) const
+    {
+        const float pos = hz * (float) fftSize / (float) sampleRate;
+        if (pos < 2.0f || pos >= (float) (numBins - 2))
+            return hz;
+
+        int k = (int) std::lround (pos);
+        for (int i = 0; i < 8; ++i)
+        {
+            if (levelDb[(size_t) k + 1] > levelDb[(size_t) k])      ++k;
+            else if (levelDb[(size_t) k - 1] > levelDb[(size_t) k]) --k;
+            else break;
+            if (k < 1 || k >= numBins - 1)
+                return hz;
+        }
+
+        const float a = levelDb[(size_t) k - 1], b = levelDb[(size_t) k], c = levelDb[(size_t) k + 1];
+        const float denom = a - 2.0f * b + c;
+        const float offset = denom < 0.0f ? std::clamp (0.5f * (a - c) / denom, -0.5f, 0.5f) : 0.0f;
+        return ((float) k + offset) * (float) sampleRate / (float) fftSize;
+    }
+
     float binToHz (int bin) const { return (float) (bin * sampleRate / fftSize); }
 
     // ---- Note helpers --------------------------------------------------------

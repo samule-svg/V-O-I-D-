@@ -3,12 +3,22 @@
 A stereo chorus effect plugin (VST3, plus AU on Mac, plus a standalone app), built with JUCE.
 
 ## Controls
+**Modulation**
 - **Rate**: how fast the chorus wobbles (0.05–5 Hz)
 - **Depth**: how far the pitch wobbles (0–10 ms of delay swing)
 - **Delay**: base delay time (5–30 ms). Short values sound tighter, long values sound wider and more doubled.
-- **Feedback**: feeds the output back in for a flanger-ish, resonant sound (−90% to +90%)
+- **Feedback**: feeds the chorus back into itself for a flanger-ish, resonant sound (−90 % to +90 %)
 - **Width**: stereo spread, set by the LFO phase difference between left and right (0–180°)
-- **Mix**: dry/wet balance
+
+**Tone** (shapes only the chorus voices; your dry signal is never touched)
+- **Drive**: warm tanh saturation with automatic level compensation. Runs 2× oversampled with
+  anti-derivative anti-aliasing, so it stays smooth instead of harsh.
+- **Low Cut**: 12 dB/oct high-pass, 20 Hz (Off) to 1 kHz. Keeps the chorus out of the bass.
+- **Mid Cut**: scoops up to 18 dB around 800 Hz, making room for vocals or a lead.
+- **High Cut**: 12 dB/oct low-pass, 1 kHz to 20 kHz (Off). Darker, more vintage chorus.
+- **Mix**: dry/wet balance. At 0 % the output is exactly your input.
+
+Double-click any knob to reset it, or click its value to type one in (e.g. `1.2k`, `off`).
 
 ## Chromesthesia map
 The bottom of the plugin window turns the sound into colour, live:

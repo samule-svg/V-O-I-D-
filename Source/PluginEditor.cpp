@@ -1,70 +1,209 @@
 #include "PluginEditor.h"
 
+namespace Palette
+{
+    const juce::Colour background  (0xff10131a);
+    const juce::Colour panel       (0xff171c27);
+    const juce::Colour hairline    (0x14ffffff);
+    const juce::Colour textBright  (0xffe8ecf4);
+    const juce::Colour textDim     (0xff8a93a6);
+    const juce::Colour track       (0xff262d3b);
+    const juce::Colour modulation  (0xff4fc3f7);   // cyan
+    const juce::Colour tone        (0xffffb74d);   // amber
+}
+
+// ---- Look and feel ------------------------------------------------------------
+
+ChorusLookAndFeel::ChorusLookAndFeel()
+{
+    setColour (juce::Slider::textBoxTextColourId, Palette::textBright);
+    setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
+    setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    setColour (juce::Slider::textBoxHighlightColourId, Palette::modulation.withAlpha (0.35f));
+    setColour (juce::Label::textColourId, Palette::textDim);
+    setColour (juce::TextEditor::textColourId, Palette::textBright);
+    setColour (juce::TextEditor::backgroundColourId, Palette::panel.brighter (0.1f));
+    setColour (juce::TextEditor::outlineColourId, Palette::hairline);
+    setColour (juce::TextEditor::focusedOutlineColourId, Palette::modulation.withAlpha (0.6f));
+    setColour (juce::CaretComponent::caretColourId, Palette::textBright);
+}
+
+void ChorusLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPos,
+                                          float startAngle, float endAngle, juce::Slider& slider)
+{
+    const auto bounds = juce::Rectangle<int> (x, y, width, height).toFloat();
+    const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f - 4.0f;
+    const auto centre = bounds.getCentre();
+    const float angle = startAngle + sliderPos * (endAngle - startAngle);
+    const float arcWidth = juce::jmax (3.0f, radius * 0.11f);
+    const auto accent = juce::Colour ((juce::uint32) (juce::int64) slider.getProperties().getWithDefault ("accent", (juce::int64) Palette::modulation.getARGB()));
+    const bool bipolar = (bool) slider.getProperties().getWithDefault ("bipolar", false);
+    const bool enabled = slider.isEnabled();
+
+    // Track
+    juce::Path track;
+    track.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, startAngle, endAngle, true);
+    g.setColour (Palette::track);
+    g.strokePath (track, juce::PathStrokeType (arcWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+    // Value arc (from the centre for bipolar knobs like Feedback)
+    const float from = bipolar ? (startAngle + endAngle) * 0.5f : startAngle;
+    if (std::abs (angle - from) > 0.01f)
+    {
+        juce::Path value;
+        value.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, juce::jmin (from, angle), juce::jmax (from, angle), true);
+        g.setColour (enabled ? accent : accent.withSaturation (0.0f));
+        g.strokePath (value, juce::PathStrokeType (arcWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+
+    // Knob body with a subtle top light
+    const float bodyR = radius * 0.72f;
+    const auto body = juce::Rectangle<float> (bodyR * 2.0f, bodyR * 2.0f).withCentre (centre);
+    g.setColour (juce::Colours::black.withAlpha (0.35f));
+    g.fillEllipse (body.translated (0.0f, 2.0f));
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff2e3546), centre.x, body.getY(),
+                                             juce::Colour (0xff181c26), centre.x, body.getBottom(), false));
+    g.fillEllipse (body);
+    g.setColour (juce::Colours::white.withAlpha (slider.isMouseOverOrDragging() ? 0.16f : 0.08f));
+    g.drawEllipse (body.reduced (0.5f), 1.0f);
+
+    // Pointer
+    const juce::Point<float> dir (std::sin (angle), -std::cos (angle));
+    const auto p1 = centre + dir * (bodyR * 0.35f);
+    const auto p2 = centre + dir * (bodyR * 0.86f);
+    g.setColour (Palette::textBright);
+    g.drawLine ({ p1, p2 }, juce::jmax (2.0f, radius * 0.07f));
+}
+
+juce::Label* ChorusLookAndFeel::createSliderTextBox (juce::Slider& slider)
+{
+    auto* label = LookAndFeel_V4::createSliderTextBox (slider);
+    label->setFont (juce::FontOptions (12.5f));
+    label->setJustificationType (juce::Justification::centred);
+    return label;
+}
+
+// ---- Editor -------------------------------------------------------------------
+
 ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
     : AudioProcessorEditor (&p), chromaMap (p)
 {
-    const std::array<std::pair<const char*, const char*>, 6> params {{
-        { "rate", "Rate" }, { "depth", "Depth" }, { "delay", "Delay" },
-        { "feedback", "Feedback" }, { "width", "Width" }, { "mix", "Mix" }
+    setLookAndFeel (&lookAndFeel);
+
+    struct Spec { const char* id; const char* name; bool tone; bool bipolar; };
+    const std::array<Spec, 10> specs {{
+        { "rate", "Rate", false, false },   { "depth", "Depth", false, false },
+        { "delay", "Delay", false, false }, { "feedback", "Feedback", false, true },
+        { "width", "Width", false, false },
+        { "drive", "Drive", true, false },  { "lowcut", "Low Cut", true, false },
+        { "midcut", "Mid Cut", true, false }, { "highcut", "High Cut", true, false },
+        { "mix", "Mix", true, false }
     }};
 
     for (size_t i = 0; i < knobs.size(); ++i)
     {
         auto& k = knobs[i];
+        const auto& s = specs[i];
+
         k.slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-        k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 80, 20);
-        k.slider.setColour (juce::Slider::rotarySliderFillColourId, juce::Colour (0xff4fc3f7));
-        k.slider.setColour (juce::Slider::thumbColourId, juce::Colours::white);
+        k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 90, 20);
+        k.slider.setMouseDragSensitivity (220);
+        k.slider.getProperties().set ("accent", (juce::int64) (s.tone ? Palette::tone : Palette::modulation).getARGB());
+        k.slider.getProperties().set ("bipolar", s.bipolar);
         addAndMakeVisible (k.slider);
 
-        k.label.setText (params[i].second, juce::dontSendNotification);
+        k.label.setText (juce::String (s.name).toUpperCase(), juce::dontSendNotification);
+        k.label.setFont (juce::FontOptions (11.0f, juce::Font::bold));
         k.label.setJustificationType (juce::Justification::centred);
         addAndMakeVisible (k.label);
 
-        k.attachment = std::make_unique<Attachment> (p.apvts, params[i].first, k.slider);
+        // Attaching also sets each knob's double-click-to-reset value to the parameter default
+        k.attachment = std::make_unique<Attachment> (p.apvts, s.id, k.slider);
+        if (auto* param = p.apvts.getParameter (s.id))
+            k.slider.setDoubleClickReturnValue (true, param->convertFrom0to1 (param->getDefaultValue()));
     }
 
     addAndMakeVisible (chromaMap);
+    setSize (760, 660);
+}
 
-    setSize (560, 560);
+ChorusAudioProcessorEditor::~ChorusAudioProcessorEditor()
+{
+    setLookAndFeel (nullptr);
 }
 
 void ChorusAudioProcessorEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff1b1f2a));
-    g.setColour (juce::Colours::white);
-    g.setFont (juce::FontOptions (24.0f, juce::Font::bold));
-    g.drawText ("Simple Chorus", getLocalBounds().removeFromTop (50), juce::Justification::centred);
+    g.fillAll (Palette::background);
 
-    g.setColour (juce::Colours::white.withAlpha (0.7f));
-    g.setFont (juce::FontOptions (13.0f));
+    // Header
+    g.setColour (Palette::textBright);
+    g.setFont (juce::FontOptions (21.0f, juce::Font::bold));
+    g.drawText ("SIMPLE CHORUS", headerArea, juce::Justification::centredLeft);
+    g.setColour (Palette::textDim);
+    g.setFont (juce::FontOptions (12.0f));
+    g.drawText ("stereo chorus  |  v1.1", headerArea, juce::Justification::centredRight);
+    g.setColour (Palette::hairline);
+    g.fillRect (headerArea.withTop (headerArea.getBottom() - 1));
+
+    // Section panels
+    auto section = [&g] (juce::Rectangle<int> area, const char* title, juce::Colour accent)
+    {
+        g.setColour (Palette::panel);
+        g.fillRoundedRectangle (area.toFloat(), 8.0f);
+        g.setColour (Palette::hairline);
+        g.drawRoundedRectangle (area.toFloat().reduced (0.5f), 8.0f, 1.0f);
+
+        auto titleArea = area.reduced (14, 0).removeFromTop (24);
+        g.setColour (accent);
+        g.fillRoundedRectangle (titleArea.removeFromLeft (3).withSizeKeepingCentre (3, 10).toFloat(), 1.5f);
+        titleArea.removeFromLeft (7);
+        g.setColour (Palette::textDim);
+        g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+        g.drawText (title, titleArea, juce::Justification::centredLeft);
+    };
+    section (modulationArea, "MODULATION", Palette::modulation);
+    section (toneArea, "TONE", Palette::tone);
+
+    // Map caption
+    g.setColour (Palette::textDim);
+    g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
     g.drawText ("CHROMESTHESIA MAP", mapHeaderArea, juce::Justification::centredLeft);
-    g.setColour (juce::Colours::white.withAlpha (0.4f));
-    g.drawText ("notes as colour, circle of fifths", mapHeaderArea, juce::Justification::centredRight);
+    g.setFont (juce::FontOptions (11.0f));
+    g.setColour (Palette::textDim.withAlpha (0.7f));
+    g.drawText ("output notes as colour  |  circle of fifths", mapHeaderArea, juce::Justification::centredRight);
 }
 
 void ChorusAudioProcessorEditor::resized()
 {
-    auto area = getLocalBounds().reduced (10);
-    area.removeFromTop (45);
+    auto area = getLocalBounds().reduced (14);
 
-    auto mapArea = area.removeFromBottom (240);
-    mapHeaderArea = mapArea.removeFromTop (20).reduced (4, 0);
-    chromaMap.setBounds (mapArea);
-    area.removeFromBottom (6);
+    headerArea = area.removeFromTop (44);
+    area.removeFromTop (12);
 
-    const int cols = 3;
-    const int rowHeight = area.getHeight() / 2;
-    const int colWidth  = area.getWidth() / cols;
+    modulationArea = area.removeFromTop (138);
+    area.removeFromTop (10);
+    toneArea = area.removeFromTop (138);
+    area.removeFromTop (12);
 
-    for (size_t i = 0; i < knobs.size(); ++i)
+    mapHeaderArea = area.removeFromTop (22).reduced (2, 0);
+    area.removeFromTop (4);
+    chromaMap.setBounds (area);
+
+    auto layoutRow = [this] (juce::Rectangle<int> row, size_t first)
     {
-        const int row = (int) i / cols;
-        const int col = (int) i % cols;
-        auto cell = juce::Rectangle<int> (area.getX() + col * colWidth,
-                                          area.getY() + row * rowHeight,
-                                          colWidth, rowHeight).reduced (6);
-        knobs[i].label.setBounds (cell.removeFromTop (18));
-        knobs[i].slider.setBounds (cell);
-    }
+        row = row.reduced (8, 0);
+        row.removeFromTop (24);          // section title
+        row.removeFromBottom (8);
+        const int colWidth = row.getWidth() / knobsPerRow;
+        for (size_t i = 0; i < (size_t) knobsPerRow; ++i)
+        {
+            auto cell = row.withX (row.getX() + (int) i * colWidth).withWidth (colWidth);
+            auto& k = knobs[first + i];
+            k.label.setBounds (cell.removeFromTop (16));
+            k.slider.setBounds (cell);
+        }
+    };
+    layoutRow (modulationArea, 0);
+    layoutRow (toneArea, (size_t) knobsPerRow);
 }

@@ -8,9 +8,9 @@
 //  Left:  a note wheel. Twelve segments, one per note, arranged around the
 //         circle of fifths. A segment glows brighter the louder that note is;
 //         the centre shows the strongest note.
-//  Right: a scrolling spectrogram. Time runs left to right, pitch runs bottom
-//         to top, brightness is loudness, and every pitch is painted in its
-//         note's colour, so you can watch the chorus spread and shimmer notes.
+//  Right: a scrolling spectrogram from C1 to C8. Time runs left to right, pitch
+//         bottom to top, brightness is loudness, and every note line is painted
+//         in its note's colour (hot spots bloom toward white).
 class ChromaMap : public juce::Component, private juce::Timer
 {
 public:
@@ -20,25 +20,27 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
-    static juce::Colour colourForNote (int pitchClass, float brightness);
+    static juce::Colour colourForNote (int pitchClass, float brightness, float saturation = 0.9f);
+
+    // Spectrogram range: C1 .. C8, the musically useful part of the spectrum
+    static constexpr float specMinHz = 32.7032f;
+    static constexpr float specMaxHz = 4186.01f;
 
 private:
     void timerCallback() override;
     void drawWheel (juce::Graphics&, juce::Rectangle<float> area) const;
-    void drawSpectrogramGrid (juce::Graphics&) const;
+    void drawSpectrogramFrame (juce::Graphics&) const;
     void addSpectrogramColumns (int count);
     float yForHz (float hz) const;
+    juce::Colour pixelColour (float hz) const;
 
-    static constexpr float specMinHz = 40.0f;
-    static constexpr float specMaxHz = 16000.0f;
-    static constexpr int   framesPerSecond = 30;
-    static constexpr int   pixelsPerFrame  = 2;
+    static constexpr int framesPerSecond = 30;
+    static constexpr int pixelsPerFrame  = 2;
 
     ChorusAudioProcessor& processor;
     ChromaAnalyzer analyzer;
     std::vector<float> scratch = std::vector<float> (8192, 0.0f);
     juce::Image spectrogram;
-    std::vector<juce::Colour> rowColours;   // colour of each spectrogram row's note
     std::vector<float> rowHz;
     juce::Rectangle<int> wheelArea, spectroArea;
 

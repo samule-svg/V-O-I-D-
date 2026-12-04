@@ -52,6 +52,10 @@ private:
     std::atomic<float>* feedbackParam = nullptr;
     std::atomic<float>* widthParam    = nullptr;
     std::atomic<float>* mixParam      = nullptr;
+    std::atomic<float>* driveParam    = nullptr;
+    std::atomic<float>* lowCutParam   = nullptr;
+    std::atomic<float>* midCutParam   = nullptr;
+    std::atomic<float>* highCutParam  = nullptr;
 
     void pushVisualiserSamples (const juce::AudioBuffer<float>& buffer, int numChannels);
 
