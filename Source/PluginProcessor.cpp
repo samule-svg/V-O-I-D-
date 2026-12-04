@@ -16,6 +16,7 @@ ChorusAudioProcessor::ChorusAudioProcessor()
     driveParam    = apvts.getRawParameterValue ("drive");
     lowCutParam   = apvts.getRawParameterValue ("lowcut");
     midCutParam   = apvts.getRawParameterValue ("midcut");
+    midFreqParam  = apvts.getRawParameterValue ("midfreq");
     highCutParam  = apvts.getRawParameterValue ("highcut");
 }
 
@@ -109,6 +110,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChorusAudioProcessor::create
                        : std::abs (t.retainCharacters ("0123456789.").getFloatValue());
               })));
 
+    // Version 3: added after Drive and the cut filters
+    NormalisableRange<float> midFreqRange (E::minMidFreqHz, E::maxMidFreqHz, 1.0f);
+    midFreqRange.setSkewForCentre (1000.0f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "midfreq", 3 }, "Mid Freq",
+        midFreqRange, E::defaultMidFreqHz,
+        Attr().withStringFromValueFunction ([hz] (float v, int) { return hz (v); })
+              .withValueFromStringFunction (parse (E::defaultMidFreqHz))));
+
     NormalisableRange<float> highCutRange (E::minHighCutHz, E::maxHighCutHz, 10.0f);
     highCutRange.setSkewForCentre (4500.0f);
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "highcut", 2 }, "High Cut",
@@ -143,6 +152,7 @@ ChorusEngine::Params ChorusAudioProcessor::readParams() const
     p.drive     = driveParam->load() * 0.01f; // knob is 0-100 %
     p.lowCutHz  = lowCutParam->load();
     p.midCutDb  = midCutParam->load();
+    p.midFreqHz = midFreqParam->load();
     p.highCutHz = highCutParam->load();
     return p;
 }

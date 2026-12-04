@@ -14,7 +14,9 @@ A stereo chorus effect plugin (VST3, plus AU on Mac, plus a standalone app), bui
 - **Drive**: warm tanh saturation with automatic level compensation. Runs 2× oversampled with
   anti-derivative anti-aliasing, so it stays smooth instead of harsh.
 - **Low Cut**: 12 dB/oct high-pass, 20 Hz (Off) to 1 kHz. Keeps the chorus out of the bass.
-- **Mid Cut**: scoops up to 18 dB around 800 Hz, making room for vocals or a lead.
+- **Mid Cut**: scoops up to 18 dB out of the mids, making room for vocals or a lead.
+- **Mid Freq**: where the Mid Cut scoop sits, 200 Hz to 5 kHz (default 800 Hz). Try ~300 Hz to
+  clear mud, ~1 kHz for vocals, ~3 kHz to soften harshness.
 - **High Cut**: 12 dB/oct low-pass, 1 kHz to 20 kHz (Off). Darker, more vintage chorus.
 - **Mix**: dry/wet balance. At 0 % the output is exactly your input.
 

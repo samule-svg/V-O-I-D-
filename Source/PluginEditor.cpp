@@ -91,12 +91,13 @@ ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
     setLookAndFeel (&lookAndFeel);
 
     struct Spec { const char* id; const char* name; bool tone; bool bipolar; };
-    const std::array<Spec, 10> specs {{
+    const std::array<Spec, modulationKnobs + toneKnobs> specs {{
         { "rate", "Rate", false, false },   { "depth", "Depth", false, false },
         { "delay", "Delay", false, false }, { "feedback", "Feedback", false, true },
         { "width", "Width", false, false },
         { "drive", "Drive", true, false },  { "lowcut", "Low Cut", true, false },
-        { "midcut", "Mid Cut", true, false }, { "highcut", "High Cut", true, false },
+        { "midcut", "Mid Cut", true, false }, { "midfreq", "Mid Freq", true, false },
+        { "highcut", "High Cut", true, false },
         { "mix", "Mix", true, false }
     }};
 
@@ -190,20 +191,22 @@ void ChorusAudioProcessorEditor::resized()
     area.removeFromTop (4);
     chromaMap.setBounds (area);
 
-    auto layoutRow = [this] (juce::Rectangle<int> row, size_t first)
+    // Both rows use the same knob size; the 5-knob row is centred under the 6-knob row
+    const int colWidth = (modulationArea.getWidth() - 16) / toneKnobs;
+    auto layoutRow = [this, colWidth] (juce::Rectangle<int> row, size_t first, int count)
     {
         row = row.reduced (8, 0);
         row.removeFromTop (24);          // section title
         row.removeFromBottom (8);
-        const int colWidth = row.getWidth() / knobsPerRow;
-        for (size_t i = 0; i < (size_t) knobsPerRow; ++i)
+        row = row.withSizeKeepingCentre (colWidth * count, row.getHeight());
+        for (int i = 0; i < count; ++i)
         {
-            auto cell = row.withX (row.getX() + (int) i * colWidth).withWidth (colWidth);
-            auto& k = knobs[first + i];
+            auto cell = row.withX (row.getX() + i * colWidth).withWidth (colWidth);
+            auto& k = knobs[first + (size_t) i];
             k.label.setBounds (cell.removeFromTop (16));
             k.slider.setBounds (cell);
         }
     };
-    layoutRow (modulationArea, 0);
-    layoutRow (toneArea, (size_t) knobsPerRow);
+    layoutRow (modulationArea, 0, modulationKnobs);
+    layoutRow (toneArea, (size_t) modulationKnobs, toneKnobs);
 }

@@ -216,7 +216,7 @@ static void testBlockSizeIndependence()
     {
         ChorusEngine e;
         ChorusEngine::Params p; p.feedback = 0.4f;
-        p.drive = 0.6f; p.lowCutHz = 150.0f; p.highCutHz = 6000.0f; p.midCutDb = 9.0f;
+        p.drive = 0.6f; p.lowCutHz = 150.0f; p.highCutHz = 6000.0f; p.midCutDb = 9.0f; p.midFreqHz = 1500.0f;
         e.setParams (p);
         e.prepare (48000.0, 2);
         auto buf = input;
@@ -346,14 +346,50 @@ static void testHighCut()
 
 static void testMidCut()
 {
-    std::puts ("Mid Cut scoops the mids and leaves lows and highs");
-    ChorusEngine::Params on; on.midCutDb = 18.0f;
-    const double mid  = dB (toneLevel (wetSine (on, ChorusEngine::midCutHz, 0.5f), ChorusEngine::midCutHz, 48000.0)) - dB (0.5);
-    const double low  = dB (toneLevel (wetSine (on, 60.0, 0.5f), 60.0, 48000.0)) - dB (0.5);
-    const double high = dB (toneLevel (wetSine (on, 12000.0, 0.5f), 12000.0, 48000.0)) - dB (0.5);
-    CHECK (std::abs (mid + 18.0) < 0.5, "centre should be cut by 18 dB, got " + std::to_string (mid));
-    CHECK (low > -2.0 && high > -2.0, "lows and highs should be nearly untouched, got "
-                                      + std::to_string (low) + " / " + std::to_string (high));
+    std::puts ("Mid Cut scoops at the Mid Freq setting and leaves the rest alone");
+    for (float centre : { 200.0f, 800.0f, 2500.0f, 5000.0f })
+    {
+        ChorusEngine::Params on; on.midCutDb = 18.0f; on.midFreqHz = centre;
+        const std::string at = " (Mid Freq " + std::to_string ((int) centre) + " Hz)";
+        const double mid = dB (toneLevel (wetSine (on, centre, 0.5f), centre, 48000.0)) - dB (0.5);
+        CHECK (std::abs (mid + 18.0) < 0.5, "centre should be cut by 18 dB, got " + std::to_string (mid) + at);
+
+        // Three octaves away on either side should be nearly untouched
+        for (double far : { (double) centre / 8.0, (double) centre * 8.0 })
+        {
+            if (far < 20.0 || far > 20000.0) continue;
+            const double level = dB (toneLevel (wetSine (on, far, 0.5f), far, 48000.0)) - dB (0.5);
+            CHECK (level > -2.0, std::to_string ((int) far) + " Hz should be nearly untouched, got "
+                                 + std::to_string (level) + " dB" + at);
+        }
+    }
+
+    // Turning only the Mid Freq knob (Mid Cut left where it is) must move the scoop
+    {
+        ChorusEngine e;
+        ChorusEngine::Params p; p.mix = 1.0f; p.depthMs = 0.0f; p.midCutDb = 18.0f; p.midFreqHz = 200.0f;
+        e.setParams (p);
+        e.prepare (48000.0, 1);
+        auto buf = makeBuffer (1, 96000);
+        for (size_t i = 0; i < buf[0].size(); ++i)
+            buf[0][i] = 0.5f * (float) std::sin (2.0 * 3.141592653589793 * 2500.0 * (double) i / 48000.0);
+        float* ptr = buf[0].data();
+        e.process (&ptr, 1, 48000);
+        p.midFreqHz = 2500.0f;   // only this knob moves
+        e.setParams (p);
+        ptr = buf[0].data() + 48000;
+        e.process (&ptr, 1, 48000);
+        const std::vector<float> before (buf[0].begin() + 24000, buf[0].begin() + 48000);
+        const std::vector<float> after  (buf[0].begin() + 72000, buf[0].end());
+        const double b = dB (toneLevel (before, 2500.0, 48000.0)) - dB (0.5);
+        const double a = dB (toneLevel (after, 2500.0, 48000.0)) - dB (0.5);
+        CHECK (b > -2.0 && std::abs (a + 18.0) < 0.5,
+               "2.5 kHz should go from untouched to cut by 18 dB, got " + std::to_string (b) + " -> " + std::to_string (a));
+    }
+
+    // Moving Mid Freq while Mid Cut is off must change nothing
+    ChorusEngine::Params a, b; b.midFreqHz = 3000.0f;
+    CHECK (wetSine (a, 1000.0, 0.5f) == wetSine (b, 1000.0, 0.5f), "Mid Freq has no effect when Mid Cut is off");
 }
 
 static void testDrive()
@@ -408,6 +444,8 @@ static void testToneControlsDontClick()
     { auto b = base; b.highCutHz = 1000.0f; cases.push_back ({ "High Cut on", base, b }); }
     { auto b = base; b.lowCutHz = 1000.0f;  cases.push_back ({ "Low Cut on", base, b }); }
     { auto b = base; b.midCutDb = 18.0f;    cases.push_back ({ "Mid Cut on", base, b }); }
+    { auto a = base; a.midCutDb = 18.0f; a.midFreqHz = 200.0f;
+      auto b = a;    b.midFreqHz = 5000.0f; cases.push_back ({ "Mid Freq sweep", a, b }); }
     { auto b = base; b.drive = 1.0f;        cases.push_back ({ "Drive on", base, b }); }
     { auto a = base; a.highCutHz = 1000.0f; cases.push_back ({ "High Cut off", a, base }); }
 
@@ -476,6 +514,7 @@ static void testEverythingMaxedIsStable()
         ChorusEngine::Params p;
         p.feedback = fb; p.mix = 1.0f; p.depthMs = 10.0f; p.delayMs = 5.0f; p.rateHz = 5.0f;
         p.drive = 1.0f; p.lowCutHz = 1000.0f; p.highCutHz = 1000.0f; p.midCutDb = 18.0f;
+        p.midFreqHz = 5000.0f;
         e.setParams (p);
         e.prepare (44100.0, 2);
         std::mt19937 rng (9);

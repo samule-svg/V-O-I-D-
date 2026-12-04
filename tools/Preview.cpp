@@ -47,6 +47,7 @@ int main (int argc, char* argv[])
     set ("drive", 35.0f);
     set ("lowcut", 120.0f);
     set ("midcut", 4.5f);
+    set ("midfreq", 1200.0f);
     set ("highcut", 9000.0f);
     set ("feedback", 0.25f);
 

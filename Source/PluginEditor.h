@@ -24,7 +24,8 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
-    static constexpr int knobsPerRow = 5;
+    static constexpr int modulationKnobs = 5;
+    static constexpr int toneKnobs = 6;
 
 private:
     using Attachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -37,7 +38,7 @@ private:
     };
 
     ChorusLookAndFeel lookAndFeel;   // declared first so it outlives the knobs
-    std::array<Knob, 10> knobs;
+    std::array<Knob, modulationKnobs + toneKnobs> knobs;
     ChromaMap chromaMap;
 
     juce::Rectangle<int> headerArea, modulationArea, toneArea, mapHeaderArea;

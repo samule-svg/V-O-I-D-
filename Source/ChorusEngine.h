@@ -38,7 +38,9 @@ public:
     static constexpr float minHighCutHz   = 1000.0f;
     static constexpr float maxHighCutHz   = 20000.0f;
     static constexpr float maxMidCutDb    = 18.0f;
-    static constexpr float midCutHz       = 800.0f;   // centre of the mid scoop
+    static constexpr float minMidFreqHz   = 200.0f;   // range of the mid scoop's centre
+    static constexpr float maxMidFreqHz   = 5000.0f;
+    static constexpr float defaultMidFreqHz = 800.0f;
     static constexpr float midCutQ        = 0.7f;     // wide, musical scoop
     static constexpr int   maxChannels    = 2;
 
@@ -54,6 +56,7 @@ public:
         float lowCutHz  = 20.0f;
         float highCutHz = 20000.0f;
         float midCutDb  = 0.0f;      // 0 .. 18 dB of cut
+        float midFreqHz = 800.0f;    // centre of the cut, 200 .. 5000 Hz
     };
 
     void prepare (double sampleRate, int numChannels)
@@ -99,6 +102,7 @@ public:
         target.lowCutHz  = std::clamp (p.lowCutHz, minLowCutHz, maxLowCutHz);
         target.highCutHz = std::clamp (p.highCutHz, minHighCutHz, maxHighCutHz);
         target.midCutDb  = std::clamp (p.midCutDb, 0.0f, maxMidCutDb);
+        target.midFreqHz = std::clamp (p.midFreqHz, minMidFreqHz, maxMidFreqHz);
     }
 
     // Jump straight to the target values (used after loading a preset / on prepare)
@@ -243,13 +247,14 @@ private:
             highCutCoeffs.m0 = 0.0f; highCutCoeffs.m1 = 0.0f; highCutCoeffs.m2 = 1.0f;
             builtHighCut = current.highCutHz;
         }
-        if (force || differs (current.midCutDb, builtMidCut))
+        if (force || differs (current.midCutDb, builtMidCut) || differs (current.midFreqHz, builtMidFreq))
         {
             const float A = std::pow (10.0f, -current.midCutDb / 40.0f);   // bell, negative gain
             const float k = 1.0f / (midCutQ * A);
-            midCutCoeffs = makeSvf (midCutHz, k);
+            midCutCoeffs = makeSvf (current.midFreqHz, k);
             midCutCoeffs.m0 = 1.0f; midCutCoeffs.m1 = k * (A * A - 1.0f); midCutCoeffs.m2 = 0.0f;
             builtMidCut = current.midCutDb;
+            builtMidFreq = current.midFreqHz;
         }
     }
 
@@ -365,6 +370,7 @@ private:
         step (current.mix,      target.mix,      smoothingStep);
         step (current.drive,    target.drive,    smoothingStep);
         step (current.midCutDb, target.midCutDb, maxMidCutDb * smoothingStep);
+        stepOctaves (current.midFreqHz, target.midFreqHz, std::log2 (maxMidFreqHz / minMidFreqHz) * smoothingStep);
         stepOctaves (current.lowCutHz,  target.lowCutHz,  std::log2 (maxLowCutHz / minLowCutHz) * smoothingStep);
         stepOctaves (current.highCutHz, target.highCutHz, std::log2 (maxHighCutHz / minHighCutHz) * smoothingStep);
     }
@@ -377,7 +383,7 @@ private:
     std::vector<float> buffers[maxChannels];
     ChannelState chanState[maxChannels];
     SvfCoeffs lowCutCoeffs, midCutCoeffs, highCutCoeffs;
-    float builtLowCut = -1.0f, builtHighCut = -1.0f, builtMidCut = -1.0f, builtDrive = -1.0f;
+    float builtLowCut = -1.0f, builtHighCut = -1.0f, builtMidCut = -1.0f, builtMidFreq = -1.0f, builtDrive = -1.0f;
     float driveGain = 1.0f, driveMakeupGain = 1.0f;
     double sr = 44100.0;
     int channels = 2;
