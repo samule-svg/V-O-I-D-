@@ -10,6 +10,8 @@ A stereo chorus effect plugin (VST3, plus AU on Mac, plus a standalone app), bui
 - **Width**: stereo spread, set by the LFO phase difference between left and right (0–180°)
 - **Mix**: dry/wet balance
 
+Works on mono tracks, stereo tracks, and mono-in/stereo-out (widens a mono source such as a guitar or vocal into stereo).
+
 ## Download a ready-built plugin
 Every push to `main` builds the plugin on GitHub for Windows and Mac.
 
@@ -52,3 +54,8 @@ The built plugin will be in `build/SimpleChorus_artefacts/Release/`.
 Then rescan plugins in your DAW. It shows up under the "MyPlugins" manufacturer.
 
 To try it without a DAW, run the standalone app in the `Standalone/` folder.
+
+## Tests
+The chorus DSP lives in `Source/ChorusEngine.h` and has unit tests in `tests/` that check timing accuracy,
+stability at max feedback, click-free knob moves, stereo width, and more. They run automatically on GitHub
+before every build. To run them yourself after building: `ctest --test-dir build -C Release`

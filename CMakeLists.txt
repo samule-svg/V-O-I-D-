@@ -28,6 +28,7 @@ juce_add_plugin(SimpleChorus
 )
 
 target_sources(SimpleChorus PRIVATE
+    Source/ChorusEngine.h
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
 )
@@ -46,3 +47,12 @@ target_link_libraries(SimpleChorus
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
 )
+
+# DSP unit tests (no JUCE needed). Run with: ctest --test-dir build -C Release
+option(SIMPLECHORUS_BUILD_TESTS "Build the DSP unit tests" ON)
+if(SIMPLECHORUS_BUILD_TESTS)
+    enable_testing()
+    add_executable(ChorusEngineTests tests/ChorusEngineTests.cpp)
+    target_include_directories(ChorusEngineTests PRIVATE Source)
+    add_test(NAME ChorusEngineTests COMMAND ChorusEngineTests)
+endif()

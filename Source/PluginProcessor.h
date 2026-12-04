@@ -1,7 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
-#include <vector>
+#include "ChorusEngine.h"
 
 class ChorusAudioProcessor : public juce::AudioProcessor
 {
@@ -11,6 +11,7 @@ public:
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
+    void reset() override;
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using AudioProcessor::processBlock;
@@ -22,7 +23,7 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.1; }
+    double getTailLengthSeconds() const override { return ChorusEngine::tailSeconds(); }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -37,9 +38,8 @@ public:
     juce::AudioProcessorValueTreeState apvts;
 
 private:
-    float readDelay (int channel, float delaySamples) const;
+    ChorusEngine::Params readParams() const;
 
-    // Parameters (raw pointers into the value tree, safe on the audio thread)
     std::atomic<float>* rateParam     = nullptr;
     std::atomic<float>* depthParam    = nullptr;
     std::atomic<float>* delayParam    = nullptr;
@@ -47,14 +47,8 @@ private:
     std::atomic<float>* widthParam    = nullptr;
     std::atomic<float>* mixParam      = nullptr;
 
-    // Smoothed copies so knob moves don't click
-    juce::SmoothedValue<float> rateS, depthS, delayS, feedbackS, widthS, mixS;
-
-    std::vector<std::vector<float>> delayBuffers;
-    int bufferSize = 0;
-    int writePos   = 0;
-    double sr      = 44100.0;
-    double lfoPhase = 0.0;
+    ChorusEngine engine;
+    std::atomic<bool> snapPending { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChorusAudioProcessor)
 };
