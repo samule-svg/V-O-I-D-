@@ -50,9 +50,9 @@ int main (int argc, char* argv[])
     set ("midfreq", 1200.0f);
     set ("highcut", 9000.0f);
     set ("feedback", 0.25f);
-    set ("harmony", 1.0f);           // Harmony on: 4th up / 5th up, pedal a third of the way
+    set ("harmony", 1.0f);           // Harmony on: 4th up / 5th up, pedal at heel (a 4th above)
     set ("harmonyinterval", 5.0f);
-    set ("harmonypedal", 30.0f);
+    set ("harmonypedal", 0.0f);
 
     processor.prepareToPlay (sampleRate, blockSize);
     std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());

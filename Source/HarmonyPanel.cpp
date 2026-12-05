@@ -106,9 +106,14 @@ void HarmonyPanel::resized()
 
     onButton.setBounds (right.removeFromBottom (28).reduced (6, 0));
     right.removeFromBottom (8);
-    heelToeCaption = right.removeFromBottom (14);
-    pedalLabel.setBounds (right.removeFromTop (18));
-    pedal.setBounds (right);
+
+    // Label, knob (square, plus its value box) and HEEL/TOE caption as one group,
+    // centred in the space above the switch, so the knob doesn't float in a gap
+    const int knobHeight = right.getWidth() + 20;
+    auto group = right.withSizeKeepingCentre (right.getWidth(), juce::jmin (right.getHeight(), 18 + knobHeight + 14));
+    pedalLabel.setBounds (group.removeFromTop (18));
+    heelToeCaption = group.removeFromBottom (14);
+    pedal.setBounds (group);
 }
 
 void HarmonyPanel::paint (juce::Graphics& g)
