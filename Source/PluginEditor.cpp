@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "BinaryData.h"
 
 namespace Palette
 {
@@ -124,8 +125,10 @@ ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
             k.slider.setDoubleClickReturnValue (true, param->convertFrom0to1 (param->getDefaultValue()));
     }
 
+    face = juce::ImageCache::getFromMemory (BinaryData::face_png, BinaryData::face_pngSize);
+
     addAndMakeVisible (chromaMap);
-    setSize (760, 660);
+    setSize (760, 672);
 }
 
 ChorusAudioProcessorEditor::~ChorusAudioProcessorEditor()
@@ -137,13 +140,28 @@ void ChorusAudioProcessorEditor::paint (juce::Graphics& g)
 {
     g.fillAll (Palette::background);
 
-    // Header
+    // Header: round face with a cyan-to-amber ring, then the title
+    auto header = headerArea.withTrimmedBottom (6);
+    const auto avatar = header.removeFromLeft (header.getHeight()).toFloat().reduced (3.0f);
+    if (face.isValid())
+    {
+        juce::Graphics::ScopedSaveState state (g);
+        juce::Path circle;
+        circle.addEllipse (avatar);
+        g.reduceClipRegion (circle);
+        g.drawImage (face, avatar, juce::RectanglePlacement::fillDestination);
+    }
+    g.setGradientFill (juce::ColourGradient (Palette::modulation, avatar.getX(), avatar.getY(),
+                                             Palette::tone, avatar.getRight(), avatar.getBottom(), false));
+    g.drawEllipse (avatar.expanded (1.0f), 2.5f);
+    header.removeFromLeft (14);
+
     g.setColour (Palette::textBright);
     g.setFont (juce::FontOptions (21.0f, juce::Font::bold));
-    g.drawText ("SIMPLE CHORUS", headerArea, juce::Justification::centredLeft);
+    g.drawText ("SIMPLE CHORUS", header, juce::Justification::centredLeft);
     g.setColour (Palette::textDim);
     g.setFont (juce::FontOptions (12.0f));
-    g.drawText ("stereo chorus  |  v1.1", headerArea, juce::Justification::centredRight);
+    g.drawText ("stereo chorus  |  v1.1", header, juce::Justification::centredRight);
     g.setColour (Palette::hairline);
     g.fillRect (headerArea.withTop (headerArea.getBottom() - 1));
 
@@ -179,7 +197,7 @@ void ChorusAudioProcessorEditor::resized()
 {
     auto area = getLocalBounds().reduced (14);
 
-    headerArea = area.removeFromTop (44);
+    headerArea = area.removeFromTop (62);
     area.removeFromTop (12);
 
     modulationArea = area.removeFromTop (138);

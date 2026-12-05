@@ -42,6 +42,7 @@ private:
     ChromaMap chromaMap;
 
     juce::Rectangle<int> headerArea, modulationArea, toneArea, mapHeaderArea;
+    juce::Image face;   // header avatar, compiled in from assets/face.png
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChorusAudioProcessorEditor)
 };

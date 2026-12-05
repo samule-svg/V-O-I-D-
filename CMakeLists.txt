@@ -27,6 +27,9 @@ juce_add_plugin(SimpleChorus
     COPY_PLUGIN_AFTER_BUILD   FALSE
 )
 
+# Images compiled into the plugin (BinaryData::face_png)
+juce_add_binary_data(SimpleChorusAssets SOURCES assets/face.png)
+
 target_sources(SimpleChorus PRIVATE
     Source/ChorusEngine.h
     Source/Oversampler2x.h
@@ -45,6 +48,7 @@ target_compile_definitions(SimpleChorus PUBLIC
 
 target_link_libraries(SimpleChorus
     PRIVATE
+        SimpleChorusAssets
         juce::juce_audio_utils
     PUBLIC
         juce::juce_recommended_config_flags
@@ -80,6 +84,6 @@ if(SIMPLECHORUS_BUILD_PREVIEW)
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0)
     target_link_libraries(SimpleChorusPreview
-        PRIVATE juce::juce_audio_utils
+        PRIVATE SimpleChorusAssets juce::juce_audio_utils
         PUBLIC  juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 endif()
