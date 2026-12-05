@@ -47,6 +47,22 @@ A stereo chorus plugin with a live chromesthesia map (VST3, plus AU on Mac, plus
 - The harmony voice runs ~32 ms behind the dry signal (phase-vocoder pitch shifting); the dry
   signal itself is never delayed.
 
+**Unison** (after Harmony, before the chorus)
+- Stacks 2–8 slightly detuned copies of your sound across the stereo field, like a synth's unison
+  or a studio micro-pitch doubler. **On** switch at the top right of the section.
+- **Voices**: how many copies (2–8). **Detune**: the outer voices sit this many cents flat and sharp
+  (0–50), the rest evenly between. **Spread**: stereo width of the voices. **Blend**: from your
+  original sound (0 %) to only the unison voices (100 %). The level stays about the same whatever
+  the voice count.
+
+**Output** (the very end of the chain)
+- **Master**: output level, −24 to +12 dB.
+- **Mix**: global dry/wet. Blends your completely untouched input (0 %) with everything Thesia does
+  (100 %): harmony, unison, chorus and tone together. The chorus's own Mix knob still sets the
+  chorus balance inside that.
+
+Signal flow: input → Harmony → Unison → Chorus (Drive, Low/Mid/High Cut, chorus Mix) → global Mix → Master.
+
 Double-click any knob to reset it, or click its value to type one in (e.g. `1.2k`, `off`).
 
 ## Chromesthesia map

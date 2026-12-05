@@ -37,6 +37,8 @@ target_sources(Thesia PRIVATE
     Source/ChromaMap.h
     Source/ChromaMap.cpp
     Source/HarmonyEngine.h
+    Source/UnisonEngine.h
+    Source/OutputStage.h
     Source/HarmonyPanel.h
     Source/HarmonyPanel.cpp
     Source/PluginProcessor.cpp
@@ -66,6 +68,18 @@ if(THESIA_BUILD_TESTS)
     add_executable(ChorusEngineTests tests/ChorusEngineTests.cpp)
     target_include_directories(ChorusEngineTests PRIVATE Source)
     add_test(NAME ChorusEngineTests COMMAND ChorusEngineTests)
+
+    add_executable(UnisonEngineTests tests/UnisonEngineTests.cpp)
+    target_include_directories(UnisonEngineTests PRIVATE Source)
+    add_test(NAME UnisonEngineTests COMMAND UnisonEngineTests)
+
+    add_executable(OutputStageTests tests/OutputStageTests.cpp)
+    target_include_directories(OutputStageTests PRIVATE Source)
+    add_test(NAME OutputStageTests COMMAND OutputStageTests)
+
+    add_executable(SignalChainTests tests/SignalChainTests.cpp)
+    target_include_directories(SignalChainTests PRIVATE Source)
+    add_test(NAME SignalChainTests COMMAND SignalChainTests)
 
     add_executable(HarmonyEngineTests tests/HarmonyEngineTests.cpp)
     target_include_directories(HarmonyEngineTests PRIVATE Source)

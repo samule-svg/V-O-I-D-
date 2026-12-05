@@ -4,6 +4,8 @@
 #include "ChorusEngine.h"
 #include "HarmonyEngine.h"
 #include "ChromaAnalyzer.h"
+#include "UnisonEngine.h"
+#include "OutputStage.h"
 
 class ChorusAudioProcessor : public juce::AudioProcessor
 {
@@ -61,6 +63,13 @@ private:
     std::atomic<float>* harmonyOnParam       = nullptr;
     std::atomic<float>* harmonyIntervalParam = nullptr;
     std::atomic<float>* harmonyPedalParam    = nullptr;
+    std::atomic<float>* unisonOnParam        = nullptr;
+    std::atomic<float>* unisonVoicesParam    = nullptr;
+    std::atomic<float>* unisonDetuneParam    = nullptr;
+    std::atomic<float>* unisonSpreadParam    = nullptr;
+    std::atomic<float>* unisonBlendParam     = nullptr;
+    std::atomic<float>* masterParam          = nullptr;
+    std::atomic<float>* globalMixParam       = nullptr;
     std::atomic<float>* highCutParam  = nullptr;
 
     void pushVisualiserSamples (const juce::AudioBuffer<float>& buffer, int numChannels);
@@ -69,6 +78,12 @@ private:
 
     ChorusEngine engine;
     HarmonyEngine harmony;   // runs before the chorus, so the chorus thickens the harmony too
+    UnisonEngine unison;     // after harmony, before the chorus
+    OutputStage output;      // global Mix (against the untouched input) and Master
+    juce::AudioBuffer<float> dryCopy;   // the untouched input, for the global Mix
+
+    UnisonEngine::Params readUnisonParams() const;
+    OutputStage::Params readOutputParams() const;
 
     // Lock-free hand-off of output audio from the audio thread to the UI
     static constexpr int vizFifoSize = 1 << 16;

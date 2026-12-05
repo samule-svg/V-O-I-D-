@@ -217,6 +217,11 @@ static void testSafety()
     x[100] = NAN;
     float* ptr = x.data();
     e.process (&ptr, 1, (int) x.size());
+    int badAfter = 0;
+    for (size_t i = 0; i < x.size(); ++i)
+        if (i != 100 && ! std::isfinite (x[i]))
+            ++badAfter;
+    CHECK (badAfter == 0, "a NaN from the host must not spread into the harmony (" + std::to_string (badAfter) + " bad samples)");
     std::vector<float> later (48000, 0.2f);
     ptr = later.data();
     e.process (&ptr, 1, (int) later.size());

@@ -35,7 +35,8 @@ namespace
 
 // ---- LED switch -----------------------------------------------------------------
 
-LedToggle::LedToggle() : juce::Button ("Harmony On")
+LedToggle::LedToggle (const juce::String& name, juce::Colour accentColour)
+    : juce::Button (name), accent (accentColour)
 {
     setClickingTogglesState (true);
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
@@ -47,10 +48,11 @@ void LedToggle::paintButton (juce::Graphics& g, bool isMouseOver, bool)
     const bool on = getToggleState();
     g.setColour (pill);
     g.fillRoundedRectangle (b, b.getHeight() * 0.5f);
-    g.setColour (on ? HarmonyPanel::accent.withAlpha (0.8f) : juce::Colours::white.withAlpha (isMouseOver ? 0.18f : 0.08f));
+    g.setColour (on ? accent.withAlpha (0.8f) : juce::Colours::white.withAlpha (isMouseOver ? 0.18f : 0.08f));
     g.drawRoundedRectangle (b, b.getHeight() * 0.5f, 1.0f);
 
-    drawLed (g, { b.getX() + b.getHeight() * 0.5f + 2.0f, b.getCentreY() }, 4.5f, on ? HarmonyPanel::accent : ledOff, on);
+    drawLed (g, { b.getX() + b.getHeight() * 0.5f + 2.0f, b.getCentreY() }, 4.5f,
+             on ? accent : accent.withMultipliedSaturation (0.6f).withMultipliedBrightness (0.25f), on);
 
     g.setColour (on ? textBright : textDim);
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
@@ -59,7 +61,7 @@ void LedToggle::paintButton (juce::Graphics& g, bool isMouseOver, bool)
 
 // ---- Panel ----------------------------------------------------------------------
 
-HarmonyPanel::HarmonyPanel (ChorusAudioProcessor& p) : processor (p)
+HarmonyPanel::HarmonyPanel (ChorusAudioProcessor& p) : processor (p), onButton ("Harmony On", accent)
 {
     // Interval rows: driven by the choice parameter, set by clicking a row
     if (auto* param = processor.apvts.getParameter ("harmonyinterval"))

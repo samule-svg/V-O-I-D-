@@ -28,6 +28,9 @@ public:
     static constexpr int modulationKnobs = 5;
     static constexpr int logoDisplayHeight = 100;   // big enough for the pen strokes to read
     static constexpr int toneKnobs = 6;
+    static constexpr int unisonKnobs = 4;
+    static constexpr int outputKnobs = 2;
+    static constexpr int totalKnobs = modulationKnobs + toneKnobs + unisonKnobs + outputKnobs;
 
 private:
     using Attachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -40,11 +43,13 @@ private:
     };
 
     ChorusLookAndFeel lookAndFeel;   // declared first so it outlives the knobs
-    std::array<Knob, modulationKnobs + toneKnobs> knobs;
+    std::array<Knob, totalKnobs> knobs;
+    LedToggle unisonOn;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> unisonOnAttachment;
     ChromaMap chromaMap;
     HarmonyPanel harmonyPanel;
 
-    juce::Rectangle<int> headerArea, modulationArea, toneArea, harmonyArea, mapHeaderArea;
+    juce::Rectangle<int> headerArea, modulationArea, toneArea, unisonArea, harmonyArea, outputArea, mapHeaderArea;
     juce::Image logo1x, logo2x;   // hand-drawn logo, traced from the pen drawing
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChorusAudioProcessorEditor)

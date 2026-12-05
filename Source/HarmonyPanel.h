@@ -2,12 +2,15 @@
 
 #include "PluginProcessor.h"
 
-// On/off switch drawn as a pill with an LED
+// On/off switch drawn as a pill with an LED in the section's accent colour
 class LedToggle : public juce::Button
 {
 public:
-    LedToggle();
+    LedToggle (const juce::String& name, juce::Colour accentColour);
     void paintButton (juce::Graphics&, bool isMouseOver, bool isButtonDown) override;
+
+private:
+    juce::Colour accent;
 };
 
 // The HARMONY column of a Whammy-style pedal: nine interval pairs with LEDs

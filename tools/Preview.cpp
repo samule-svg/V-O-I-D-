@@ -53,6 +53,7 @@ int main (int argc, char* argv[])
     set ("harmony", 1.0f);           // Harmony on: 4th up / 5th up, pedal at heel (a 4th above)
     set ("harmonyinterval", 5.0f);
     set ("harmonypedal", 0.0f);
+    set ("unison", 1.0f);            // Unison on with its defaults (4 voices, 12 cents)
 
     processor.prepareToPlay (sampleRate, blockSize);
     std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());

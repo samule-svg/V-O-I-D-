@@ -20,6 +20,13 @@ ChorusAudioProcessor::ChorusAudioProcessor()
     harmonyOnParam       = apvts.getRawParameterValue ("harmony");
     harmonyIntervalParam = apvts.getRawParameterValue ("harmonyinterval");
     harmonyPedalParam    = apvts.getRawParameterValue ("harmonypedal");
+    unisonOnParam        = apvts.getRawParameterValue ("unison");
+    unisonVoicesParam    = apvts.getRawParameterValue ("unisonvoices");
+    unisonDetuneParam    = apvts.getRawParameterValue ("unisondetune");
+    unisonSpreadParam    = apvts.getRawParameterValue ("unisonspread");
+    unisonBlendParam     = apvts.getRawParameterValue ("unisonblend");
+    masterParam          = apvts.getRawParameterValue ("master");
+    globalMixParam       = apvts.getRawParameterValue ("globalmix");
     highCutParam  = apvts.getRawParameterValue ("highcut");
 }
 
@@ -162,6 +169,38 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChorusAudioProcessor::create
         Attr().withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " Hz"; })
               .withValueFromStringFunction ([] (const String& t) { return t.retainCharacters ("0123456789.").getFloatValue(); })));
 
+    // ---- Unison (version 6) -----------------------------------------------------
+    auto percent = [] (float v, int) { return String (roundToInt (v)) + " %"; };
+    auto number = [] (const String& t) { return t.retainCharacters ("0123456789.-").getFloatValue(); };
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "unison", 6 }, "Unison", false));
+    p.push_back (std::make_unique<AudioParameterInt> (ParameterID { "unisonvoices", 6 }, "Unison Voices",
+        UnisonEngine::minVoices, UnisonEngine::maxVoices, 4,
+        AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) { return String (v) + " voices"; })
+                                     .withValueFromStringFunction ([] (const String& t) { return t.getIntValue(); })));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "unisondetune", 6 }, "Unison Detune",
+        NormalisableRange<float> (0.0f, UnisonEngine::maxDetuneCents, 0.1f), 12.0f,
+        Attr().withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " cents"; })
+              .withValueFromStringFunction (number)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "unisonspread", 6 }, "Unison Spread",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 70.0f,
+        Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "unisonblend", 6 }, "Unison Blend",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f,
+        Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
+
+    // ---- Output (version 6): global Mix against the untouched input, and Master --
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "globalmix", 6 }, "Global Mix",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 100.0f,
+        Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "master", 6 }, "Master",
+        NormalisableRange<float> (OutputStage::minMasterDb, OutputStage::maxMasterDb, 0.1f), 0.0f,
+        Attr().withStringFromValueFunction ([] (float v, int)
+              {
+                  const float r = std::round (v * 10.0f) / 10.0f;
+                  return (r > 0.0f ? "+" : "") + String (r, 1) + " dB";
+              })
+              .withValueFromStringFunction (number)));
+
     return { p.begin(), p.end() };
 }
 
@@ -203,8 +242,32 @@ HarmonyEngine::Params ChorusAudioProcessor::readHarmonyParams() const
     return p;
 }
 
-void ChorusAudioProcessor::prepareToPlay (double sampleRate, int)
+UnisonEngine::Params ChorusAudioProcessor::readUnisonParams() const
 {
+    UnisonEngine::Params p;
+    p.enabled     = unisonOnParam->load() >= 0.5f;
+    p.voices      = juce::roundToInt (unisonVoicesParam->load());
+    p.detuneCents = unisonDetuneParam->load();
+    p.spread      = unisonSpreadParam->load() * 0.01f;
+    p.blend       = unisonBlendParam->load() * 0.01f;
+    return p;
+}
+
+OutputStage::Params ChorusAudioProcessor::readOutputParams() const
+{
+    OutputStage::Params p;
+    p.mix      = globalMixParam->load() * 0.01f;
+    p.masterDb = masterParam->load();
+    return p;
+}
+
+void ChorusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    unison.setParams (readUnisonParams());
+    unison.prepare (sampleRate, getTotalNumOutputChannels());
+    output.setParams (readOutputParams());
+    output.prepare (sampleRate);
+    dryCopy.setSize (juce::jmax (2, getTotalNumOutputChannels()), juce::jmax (1, samplesPerBlock));
     harmony.setParams (readHarmonyParams());
     harmony.prepare (sampleRate, getTotalNumOutputChannels());
     engine.setParams (readParams());
@@ -216,6 +279,7 @@ void ChorusAudioProcessor::reset()
 {
     engine.reset();
     harmony.reset();
+    unison.reset();
 }
 
 void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -238,16 +302,29 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     }
 
     harmony.setParams (readHarmonyParams());
+    unison.setParams (readUnisonParams());
     engine.setParams (readParams());
+    output.setParams (readOutputParams());
     if (snapPending.exchange (false))
     {
         engine.snapToTarget();
         harmony.snapToTarget();
+        unison.snapToTarget();
+        output.snapToTarget();
     }
 
-    // Harmony first (adds the shifted note to the unchanged input), then the chorus
-    harmony.process (buffer.getArrayOfWritePointers(), juce::jmin (numOut, 2), numSamples);
-    engine.process (buffer.getArrayOfWritePointers(), juce::jmin (numOut, 2), numSamples);
+    const int chans = juce::jmin (numOut, 2);
+
+    // Keep the untouched input for the global Mix (only grows if the host sends a bigger block)
+    dryCopy.setSize (juce::jmax (2, chans), numSamples, false, false, true);
+    for (int ch = 0; ch < chans; ++ch)
+        dryCopy.copyFrom (ch, 0, buffer, ch, 0, numSamples);
+
+    // Harmony -> Unison -> Chorus -> global Mix and Master
+    harmony.process (buffer.getArrayOfWritePointers(), chans, numSamples);
+    unison.process (buffer.getArrayOfWritePointers(), chans, numSamples);
+    engine.process (buffer.getArrayOfWritePointers(), chans, numSamples);
+    output.process (buffer.getArrayOfWritePointers(), dryCopy.getArrayOfReadPointers(), chans, numSamples);
 
     pushVisualiserSamples (buffer, juce::jmin (numOut, 2));
 }

@@ -11,6 +11,8 @@ namespace Palette
     const juce::Colour track       (0xff262d3b);
     const juce::Colour modulation  (0xff4fc3f7);   // cyan
     const juce::Colour tone        (0xffffb74d);   // amber
+    const juce::Colour unison      (0xffb388ff);   // violet
+    const juce::Colour output      (0xffcfd8dc);   // light grey
 }
 
 // ---- Look and feel ------------------------------------------------------------
@@ -87,19 +89,22 @@ juce::Label* ChorusLookAndFeel::createSliderTextBox (juce::Slider& slider)
 // ---- Editor -------------------------------------------------------------------
 
 ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
-    : AudioProcessorEditor (&p), chromaMap (p), harmonyPanel (p)
+    : AudioProcessorEditor (&p), unisonOn ("Unison On", Palette::unison), chromaMap (p), harmonyPanel (p)
 {
     setLookAndFeel (&lookAndFeel);
 
-    struct Spec { const char* id; const char* name; bool tone; bool bipolar; };
-    const std::array<Spec, modulationKnobs + toneKnobs> specs {{
-        { "rate", "Rate", false, false },   { "depth", "Depth", false, false },
-        { "delay", "Delay", false, false }, { "feedback", "Feedback", false, true },
-        { "width", "Width", false, false },
-        { "drive", "Drive", true, false },  { "lowcut", "Low Cut", true, false },
-        { "midcut", "Mid Cut", true, false }, { "midfreq", "Mid Freq", true, false },
-        { "highcut", "High Cut", true, false },
-        { "mix", "Mix", true, false }
+    struct Spec { const char* id; const char* name; juce::Colour accent; bool bipolar; };
+    const auto mod = Palette::modulation, tone = Palette::tone, uni = Palette::unison, out = Palette::output;
+    const std::array<Spec, totalKnobs> specs {{
+        { "rate", "Rate", mod, false },       { "depth", "Depth", mod, false },
+        { "delay", "Delay", mod, false },     { "feedback", "Feedback", mod, true },
+        { "width", "Width", mod, false },
+        { "drive", "Drive", tone, false },    { "lowcut", "Low Cut", tone, false },
+        { "midcut", "Mid Cut", tone, false }, { "midfreq", "Mid Freq", tone, false },
+        { "highcut", "High Cut", tone, false }, { "mix", "Mix", tone, false },
+        { "unisonvoices", "Voices", uni, false }, { "unisondetune", "Detune", uni, false },
+        { "unisonspread", "Spread", uni, false }, { "unisonblend", "Blend", uni, false },
+        { "master", "Master", out, false },   { "globalmix", "Mix", out, false }
     }};
 
     for (size_t i = 0; i < knobs.size(); ++i)
@@ -110,7 +115,7 @@ ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
         k.slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
         k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 90, 20);
         k.slider.setMouseDragSensitivity (220);
-        k.slider.getProperties().set ("accent", (juce::int64) (s.tone ? Palette::tone : Palette::modulation).getARGB());
+        k.slider.getProperties().set ("accent", (juce::int64) s.accent.getARGB());
         k.slider.getProperties().set ("bipolar", s.bipolar);
         addAndMakeVisible (k.slider);
 
@@ -130,7 +135,10 @@ ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
 
     addAndMakeVisible (chromaMap);
     addAndMakeVisible (harmonyPanel);
-    setSize (1070, 722);
+    addAndMakeVisible (unisonOn);
+    unisonOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, "unison", unisonOn);
+
+    setSize (1070, 870);
 }
 
 ChorusAudioProcessorEditor::~ChorusAudioProcessorEditor()
@@ -189,7 +197,9 @@ void ChorusAudioProcessorEditor::paint (juce::Graphics& g)
     };
     section (modulationArea, "MODULATION", Palette::modulation);
     section (toneArea, "TONE", Palette::tone);
+    section (unisonArea, "UNISON", Palette::unison);
     section (harmonyArea, "HARMONY", HarmonyPanel::accent);
+    section (outputArea, "OUTPUT", Palette::output);
 
     // Map caption
     g.setColour (Palette::textDim);
@@ -207,16 +217,21 @@ void ChorusAudioProcessorEditor::resized()
     headerArea = area.removeFromTop (logoDisplayHeight + 12);
     area.removeFromTop (12);
 
-    // Modulation and Tone on the left, Harmony as a column on the right
-    auto controls = area.removeFromTop (138 + 10 + 138);
+    // Left column: Modulation, Tone, Unison. Right column: Harmony (two rows tall), Output.
+    auto controls = area.removeFromTop (138 * 3 + 10 * 2);
     auto left = controls.removeFromLeft (732);
     controls.removeFromLeft (10);
-    harmonyArea = controls;
+    harmonyArea = controls.removeFromTop (138 * 2 + 10);
+    controls.removeFromTop (10);
+    outputArea = controls;
     modulationArea = left.removeFromTop (138);
     left.removeFromTop (10);
     toneArea = left.removeFromTop (138);
+    left.removeFromTop (10);
+    unisonArea = left;
     area.removeFromTop (12);
 
+    unisonOn.setBounds (unisonArea.getRight() - 14 - 76, unisonArea.getY() + 3, 76, 20);
     harmonyPanel.setBounds (harmonyArea.reduced (14, 0).withTrimmedTop (28).withTrimmedBottom (10));
 
     mapHeaderArea = area.removeFromTop (22).reduced (2, 0);
@@ -241,4 +256,6 @@ void ChorusAudioProcessorEditor::resized()
     };
     layoutRow (modulationArea, 0, modulationKnobs);
     layoutRow (toneArea, (size_t) modulationKnobs, toneKnobs);
+    layoutRow (unisonArea, (size_t) (modulationKnobs + toneKnobs), unisonKnobs);
+    layoutRow (outputArea, (size_t) (modulationKnobs + toneKnobs + unisonKnobs), outputKnobs);
 }
