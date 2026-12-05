@@ -1,8 +1,8 @@
 // Renders a screenshot of the plugin window, with a chord progression played
 // through the real plugin so the chromesthesia map is lit up.
-// Built only when SIMPLECHORUS_BUILD_PREVIEW=ON (GitHub runs it on macOS).
+// Built only when THESIA_BUILD_PREVIEW=ON (GitHub runs it on macOS).
 //
-//   SimpleChorusPreview out.png
+//   ThesiaPreview out.png
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -27,7 +27,7 @@ int main (int argc, char* argv[])
 {
     if (argc < 2)
     {
-        std::puts ("usage: SimpleChorusPreview out.png");
+        std::puts ("usage: ThesiaPreview out.png");
         return 2;
     }
 

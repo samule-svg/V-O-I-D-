@@ -144,7 +144,7 @@ void ChorusAudioProcessorEditor::paint (juce::Graphics& g)
     // Header: title, then the hand-drawn logo to its right
     auto header = headerArea.withTrimmedBottom (6);
     const juce::Font titleFont (juce::FontOptions (21.0f, juce::Font::bold));
-    const juce::String titleText ("SIMPLE CHORUS");
+    const juce::String titleText ("THESIA");
     g.setColour (Palette::textBright);
     g.setFont (titleFont);
     g.drawText (titleText, header, juce::Justification::centredLeft);
@@ -166,7 +166,7 @@ void ChorusAudioProcessorEditor::paint (juce::Graphics& g)
 
     g.setColour (Palette::textDim);
     g.setFont (juce::FontOptions (12.0f));
-    g.drawText ("stereo chorus  |  v1.1", header, juce::Justification::centredRight);
+    g.drawText ("stereo chorus  |  v1.2", header, juce::Justification::centredRight);
     g.setColour (Palette::hairline);
     g.fillRect (headerArea.withTop (headerArea.getBottom() - 1));
 

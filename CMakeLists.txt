@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(SimpleChorus VERSION 1.0.0)
+project(Thesia VERSION 1.2.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -14,12 +14,12 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(JUCE)
 
-juce_add_plugin(SimpleChorus
+juce_add_plugin(Thesia
     COMPANY_NAME              "MyPlugins"
     PLUGIN_MANUFACTURER_CODE  Mypl
-    PLUGIN_CODE               Chr1
+    PLUGIN_CODE               Chr1    # unchanged since "Simple Chorus": DAWs see Thesia as the same plugin
     FORMATS                   VST3 AU Standalone   # AU is only built on Mac
-    PRODUCT_NAME              "Simple Chorus"
+    PRODUCT_NAME              "Thesia"
     IS_SYNTH                  FALSE
     NEEDS_MIDI_INPUT          FALSE
     NEEDS_MIDI_OUTPUT         FALSE
@@ -28,9 +28,9 @@ juce_add_plugin(SimpleChorus
 )
 
 # Images compiled into the plugin: the hand-drawn logo at normal and high-DPI sizes
-juce_add_binary_data(SimpleChorusAssets SOURCES assets/logo_1x.png assets/logo_2x.png)
+juce_add_binary_data(ThesiaAssets SOURCES assets/logo_1x.png assets/logo_2x.png)
 
-target_sources(SimpleChorus PRIVATE
+target_sources(Thesia PRIVATE
     Source/ChorusEngine.h
     Source/Oversampler2x.h
     Source/ChromaAnalyzer.h
@@ -40,15 +40,15 @@ target_sources(SimpleChorus PRIVATE
     Source/PluginEditor.cpp
 )
 
-target_compile_definitions(SimpleChorus PUBLIC
+target_compile_definitions(Thesia PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
 )
 
-target_link_libraries(SimpleChorus
+target_link_libraries(Thesia
     PRIVATE
-        SimpleChorusAssets
+        ThesiaAssets
         juce::juce_audio_utils
     PUBLIC
         juce::juce_recommended_config_flags
@@ -57,8 +57,8 @@ target_link_libraries(SimpleChorus
 )
 
 # DSP unit tests (no JUCE needed). Run with: ctest --test-dir build -C Release
-option(SIMPLECHORUS_BUILD_TESTS "Build the DSP unit tests" ON)
-if(SIMPLECHORUS_BUILD_TESTS)
+option(THESIA_BUILD_TESTS "Build the DSP unit tests" ON)
+if(THESIA_BUILD_TESTS)
     enable_testing()
     add_executable(ChorusEngineTests tests/ChorusEngineTests.cpp)
     target_include_directories(ChorusEngineTests PRIVATE Source)
@@ -70,20 +70,20 @@ if(SIMPLECHORUS_BUILD_TESTS)
 endif()
 
 # Renders a screenshot of the plugin window (used by the GitHub build on macOS)
-option(SIMPLECHORUS_BUILD_PREVIEW "Build the UI screenshot tool" OFF)
-if(SIMPLECHORUS_BUILD_PREVIEW)
-    juce_add_console_app(SimpleChorusPreview PRODUCT_NAME "SimpleChorusPreview")
-    target_sources(SimpleChorusPreview PRIVATE
+option(THESIA_BUILD_PREVIEW "Build the UI screenshot tool" OFF)
+if(THESIA_BUILD_PREVIEW)
+    juce_add_console_app(ThesiaPreview PRODUCT_NAME "ThesiaPreview")
+    target_sources(ThesiaPreview PRIVATE
         tools/Preview.cpp
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp
         Source/ChromaMap.cpp)
-    target_compile_definitions(SimpleChorusPreview PRIVATE
-        "JucePlugin_Name=\"Simple Chorus\""
+    target_compile_definitions(ThesiaPreview PRIVATE
+        "JucePlugin_Name=\"Thesia\""
         JUCE_MODAL_LOOPS_PERMITTED=1
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0)
-    target_link_libraries(SimpleChorusPreview
-        PRIVATE SimpleChorusAssets juce::juce_audio_utils
+    target_link_libraries(ThesiaPreview
+        PRIVATE ThesiaAssets juce::juce_audio_utils
         PUBLIC  juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 endif()

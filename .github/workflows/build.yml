@@ -40,7 +40,7 @@ jobs:
             cmake_args: ""
           - name: macOS
             os: macos-latest
-            cmake_args: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13 -DSIMPLECHORUS_BUILD_PREVIEW=ON
+            cmake_args: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13 -DTHESIA_BUILD_PREVIEW=ON
 
     steps:
       - name: Check out code
@@ -72,7 +72,7 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          ./build/SimpleChorusPreview_artefacts/Release/SimpleChorusPreview ui-preview.png
+          ./build/ThesiaPreview_artefacts/Release/ThesiaPreview ui-preview.png
 
       - name: Upload UI screenshot
         if: runner.os == 'macOS'
@@ -84,9 +84,9 @@ jobs:
       - name: Package
         shell: bash
         run: |
-          OUT="SimpleChorus-${{ matrix.name }}"
+          OUT="Thesia-${{ matrix.name }}"
           mkdir -p "$OUT"
-          ART=build/SimpleChorus_artefacts/Release
+          ART=build/Thesia_artefacts/Release
           cp -R "$ART/VST3/." "$OUT/"
           if [ -d "$ART/AU" ]; then cp -R "$ART/AU/." "$OUT/"; fi
           if [ -d "$ART/Standalone" ]; then cp -R "$ART/Standalone/." "$OUT/"; fi
@@ -100,11 +100,11 @@ jobs:
       - name: Upload build
         uses: actions/upload-artifact@v6
         with:
-          name: SimpleChorus-${{ matrix.name }}
-          path: SimpleChorus-${{ matrix.name }}.zip
+          name: Thesia-${{ matrix.name }}
+          path: Thesia-${{ matrix.name }}.zip
 
       - name: Attach to release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: SimpleChorus-${{ matrix.name }}.zip
+          files: Thesia-${{ matrix.name }}.zip

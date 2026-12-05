@@ -1,6 +1,9 @@
-# Simple Chorus
+# Thesia
 
-A stereo chorus effect plugin (VST3, plus AU on Mac, plus a standalone app), built with JUCE.
+A stereo chorus plugin with a live chromesthesia map (VST3, plus AU on Mac, plus a standalone app), built with JUCE.
+
+> Formerly "Simple Chorus". It keeps the same plugin ID, so existing sessions load Thesia with their settings.
+> Delete the old `Simple Chorus.vst3` / `.component` after installing, so your DAW doesn't list both.
 
 ## Controls
 **Modulation**
@@ -41,14 +44,14 @@ Works on mono tracks, stereo tracks, and mono-in/stereo-out (widens a mono sourc
 Every push to `main` builds the plugin on GitHub for Windows and Mac.
 
 1. Open the **Actions** tab of this repository and click the latest green **Build plugin** run.
-2. Under **Artifacts**, download `SimpleChorus-Windows` or `SimpleChorus-macOS`, then unzip it (and unzip the zip inside it).
+2. Under **Artifacts**, download `Thesia-Windows` or `Thesia-macOS`, then unzip it (and unzip the zip inside it).
 3. Copy the plugin to the folder listed under **Install** below.
 
 Pushing a tag like `v1.0.0` also creates a GitHub Release with both zips attached.
 
 **Mac note:** the plugin isn't code-signed, so macOS may block it. After copying it, run this in Terminal:
 ```
-xattr -cr ~/Library/Audio/Plug-Ins/VST3/"Simple Chorus.vst3" ~/Library/Audio/Plug-Ins/Components/"Simple Chorus.component"
+xattr -cr ~/Library/Audio/Plug-Ins/VST3/"Thesia.vst3" ~/Library/Audio/Plug-Ins/Components/"Thesia.component"
 ```
 
 ## Build it yourself
@@ -70,11 +73,11 @@ cmake --build build --config Release
 The first run downloads JUCE, so it takes a few minutes.
 
 ### Install
-The built plugin will be in `build/SimpleChorus_artefacts/Release/`.
+The built plugin will be in `build/Thesia_artefacts/Release/`.
 
-- **Windows:** copy `VST3/Simple Chorus.vst3` to `C:\Program Files\Common Files\VST3\`
-- **Mac (VST3):** copy `VST3/Simple Chorus.vst3` to `~/Library/Audio/Plug-Ins/VST3/`
-- **Mac (AU, for Logic/GarageBand):** copy `AU/Simple Chorus.component` to `~/Library/Audio/Plug-Ins/Components/`
+- **Windows:** copy `VST3/Thesia.vst3` to `C:\Program Files\Common Files\VST3\`
+- **Mac (VST3):** copy `VST3/Thesia.vst3` to `~/Library/Audio/Plug-Ins/VST3/`
+- **Mac (AU, for Logic/GarageBand):** copy `AU/Thesia.component` to `~/Library/Audio/Plug-Ins/Components/`
 
 Then rescan plugins in your DAW. It shows up under the "MyPlugins" manufacturer.
 
