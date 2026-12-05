@@ -25,6 +25,7 @@ public:
     void resized() override;
 
     static constexpr int modulationKnobs = 5;
+    static constexpr int logoDisplayHeight = 100;   // big enough for the pen strokes to read
     static constexpr int toneKnobs = 6;
 
 private:
@@ -42,7 +43,7 @@ private:
     ChromaMap chromaMap;
 
     juce::Rectangle<int> headerArea, modulationArea, toneArea, mapHeaderArea;
-    juce::Image face;   // header avatar, compiled in from assets/face.png
+    juce::Image logo1x, logo2x;   // hand-drawn logo, traced from the pen drawing
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChorusAudioProcessorEditor)
 };

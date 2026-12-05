@@ -125,10 +125,11 @@ ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
             k.slider.setDoubleClickReturnValue (true, param->convertFrom0to1 (param->getDefaultValue()));
     }
 
-    face = juce::ImageCache::getFromMemory (BinaryData::face_png, BinaryData::face_pngSize);
+    logo1x = juce::ImageCache::getFromMemory (BinaryData::logo_1x_png, BinaryData::logo_1x_pngSize);
+    logo2x = juce::ImageCache::getFromMemory (BinaryData::logo_2x_png, BinaryData::logo_2x_pngSize);
 
     addAndMakeVisible (chromaMap);
-    setSize (760, 672);
+    setSize (760, 722);
 }
 
 ChorusAudioProcessorEditor::~ChorusAudioProcessorEditor()
@@ -140,25 +141,29 @@ void ChorusAudioProcessorEditor::paint (juce::Graphics& g)
 {
     g.fillAll (Palette::background);
 
-    // Header: round face with a cyan-to-amber ring, then the title
+    // Header: title, then the hand-drawn logo to its right
     auto header = headerArea.withTrimmedBottom (6);
-    const auto avatar = header.removeFromLeft (header.getHeight()).toFloat().reduced (3.0f);
-    if (face.isValid())
-    {
-        juce::Graphics::ScopedSaveState state (g);
-        juce::Path circle;
-        circle.addEllipse (avatar);
-        g.reduceClipRegion (circle);
-        g.drawImage (face, avatar, juce::RectanglePlacement::fillDestination);
-    }
-    g.setGradientFill (juce::ColourGradient (Palette::modulation, avatar.getX(), avatar.getY(),
-                                             Palette::tone, avatar.getRight(), avatar.getBottom(), false));
-    g.drawEllipse (avatar.expanded (1.0f), 2.5f);
-    header.removeFromLeft (14);
-
+    const juce::Font titleFont (juce::FontOptions (21.0f, juce::Font::bold));
+    const juce::String titleText ("SIMPLE CHORUS");
     g.setColour (Palette::textBright);
-    g.setFont (juce::FontOptions (21.0f, juce::Font::bold));
-    g.drawText ("SIMPLE CHORUS", header, juce::Justification::centredLeft);
+    g.setFont (titleFont);
+    g.drawText (titleText, header, juce::Justification::centredLeft);
+
+    // Pick the sharper copy on high-DPI screens; strokes keep the drawing's own weight
+    const auto& logo = g.getInternalContext().getPhysicalPixelScaleFactor() >= 1.5f ? logo2x : logo1x;
+    if (logo1x.isValid() && logo.isValid())
+    {
+        const float titleWidth = juce::GlyphArrangement::getStringWidth (titleFont, titleText);
+        const float logoHeight = (float) logoDisplayHeight;
+        const float logoWidth = logoHeight * (float) logo1x.getWidth() / (float) logo1x.getHeight();
+        const juce::Rectangle<float> logoArea ((float) header.getX() + titleWidth + 18.0f,
+                                               (float) header.getCentreY() - logoHeight * 0.5f,
+                                               logoWidth, logoHeight);
+        g.setColour (Palette::textBright);   // ink colour: the image only supplies the stroke shapes
+        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        g.drawImage (logo, logoArea.toNearestInt().toFloat(), juce::RectanglePlacement::stretchToFit, true);
+    }
+
     g.setColour (Palette::textDim);
     g.setFont (juce::FontOptions (12.0f));
     g.drawText ("stereo chorus  |  v1.1", header, juce::Justification::centredRight);
@@ -197,7 +202,7 @@ void ChorusAudioProcessorEditor::resized()
 {
     auto area = getLocalBounds().reduced (14);
 
-    headerArea = area.removeFromTop (62);
+    headerArea = area.removeFromTop (logoDisplayHeight + 12);
     area.removeFromTop (12);
 
     modulationArea = area.removeFromTop (138);

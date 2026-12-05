@@ -27,8 +27,8 @@ juce_add_plugin(SimpleChorus
     COPY_PLUGIN_AFTER_BUILD   FALSE
 )
 
-# Images compiled into the plugin (BinaryData::face_png)
-juce_add_binary_data(SimpleChorusAssets SOURCES assets/face.png)
+# Images compiled into the plugin: the hand-drawn logo at normal and high-DPI sizes
+juce_add_binary_data(SimpleChorusAssets SOURCES assets/logo_1x.png assets/logo_2x.png)
 
 target_sources(SimpleChorus PRIVATE
     Source/ChorusEngine.h
