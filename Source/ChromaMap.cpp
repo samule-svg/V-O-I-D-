@@ -2,9 +2,9 @@
 
 namespace
 {
-    const juce::Colour panelTop    (0xff151a25);
-    const juce::Colour panelBottom (0xff0c0f15);
-    const juce::Colour plotBack    (0xff07090d);
+    const juce::Colour panelTop    (0xff0b0c10);
+    const juce::Colour panelBottom (0xff060709);
+    const juce::Colour plotBack    (0xff020203);
     const juce::Colour hairline    (0x1affffff);
     constexpr float twoPi = juce::MathConstants<float>::twoPi;
     constexpr float cornerRadius = 8.0f;
@@ -222,7 +222,7 @@ void ChromaMap::drawChromaticCircle (juce::Graphics& g) const
     // Centre readout
     const float coreR = innerR * 0.92f;
     const auto core = juce::Rectangle<float> (coreR * 2.0f, coreR * 2.0f).withCentre (centre);
-    g.setColour (juce::Colour (0xff0b0e14));
+    g.setColour (juce::Colour (0xff040506));
     g.fillEllipse (core);
     g.setColour (juce::Colours::white.withAlpha (draggingCircle ? 0.35f : 0.12f));
     g.drawEllipse (core.reduced (1.0f), 1.5f);
@@ -451,7 +451,7 @@ void ChromaMap::drawWheel (juce::Graphics& g, juce::Rectangle<float> area) const
     const bool active = strength > 0.05f;
     const auto core = juce::Rectangle<float> (innerR * 1.84f, innerR * 1.84f).withCentre (centre);
 
-    g.setColour (juce::Colour (0xff0b0e14));
+    g.setColour (juce::Colour (0xff040506));
     g.fillEllipse (core);
     g.setColour (active ? colourForNote (dominant, 0.35f + 0.65f * strength).withAlpha (0.9f)
                         : juce::Colours::white.withAlpha (0.08f));

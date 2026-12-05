@@ -3,12 +3,12 @@
 
 namespace Palette
 {
-    const juce::Colour background  (0xff10131a);
-    const juce::Colour panel       (0xff171c27);
+    const juce::Colour background  (0xff000000);   // black
+    const juce::Colour panel       (0xff0b0c10);
     const juce::Colour hairline    (0x14ffffff);
     const juce::Colour textBright  (0xffe8ecf4);
     const juce::Colour textDim     (0xff8a93a6);
-    const juce::Colour track       (0xff262d3b);
+    const juce::Colour track       (0xff20232b);
     const juce::Colour modulation  (0xff4fc3f7);   // cyan
     const juce::Colour tone        (0xffffb74d);   // amber
     const juce::Colour unison      (0xffb388ff);   // violet
@@ -35,47 +35,63 @@ void ChorusLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
                                           float startAngle, float endAngle, juce::Slider& slider)
 {
     const auto bounds = juce::Rectangle<int> (x, y, width, height).toFloat();
-    const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f - 4.0f;
+    const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f - 8.0f;   // room for the tick scale
     const auto centre = bounds.getCentre();
     const float angle = startAngle + sliderPos * (endAngle - startAngle);
-    const float arcWidth = juce::jmax (3.0f, radius * 0.11f);
+    const float arcWidth = juce::jmax (2.5f, radius * 0.085f);
     const auto accent = juce::Colour ((juce::uint32) (juce::int64) slider.getProperties().getWithDefault ("accent", (juce::int64) Palette::modulation.getARGB()));
     const bool bipolar = (bool) slider.getProperties().getWithDefault ("bipolar", false);
     const bool enabled = slider.isEnabled();
+    const bool hot = slider.isMouseOverOrDragging();
+    auto onCircle = [centre] (float r, float a) { return centre + juce::Point<float> (std::sin (a), -std::cos (a)) * r; };
 
-    // Track
+    // Tick scale: 11 fine ticks, longer at the ends and the middle
+    for (int i = 0; i <= 10; ++i)
+    {
+        const float a = startAngle + (float) i / 10.0f * (endAngle - startAngle);
+        const bool major = i == 0 || i == 5 || i == 10;
+        const float r0 = radius + arcWidth * 0.5f + 2.0f;
+        g.setColour (juce::Colours::white.withAlpha (major ? 0.38f : 0.16f));
+        g.drawLine ({ onCircle (r0, a), onCircle (r0 + (major ? 5.0f : 3.0f), a) }, 1.0f);
+    }
+
+    // Track and value arc with square (sharp) ends
+    const juce::PathStrokeType arcStroke (arcWidth, juce::PathStrokeType::curved, juce::PathStrokeType::butt);
     juce::Path track;
     track.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, startAngle, endAngle, true);
     g.setColour (Palette::track);
-    g.strokePath (track, juce::PathStrokeType (arcWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.strokePath (track, arcStroke);
 
-    // Value arc (from the centre for bipolar knobs like Feedback)
-    const float from = bipolar ? (startAngle + endAngle) * 0.5f : startAngle;
+    const float from = bipolar ? (startAngle + endAngle) * 0.5f : startAngle;   // Feedback grows from the middle
     if (std::abs (angle - from) > 0.01f)
     {
         juce::Path value;
         value.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, juce::jmin (from, angle), juce::jmax (from, angle), true);
         g.setColour (enabled ? accent : accent.withSaturation (0.0f));
-        g.strokePath (value, juce::PathStrokeType (arcWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.strokePath (value, arcStroke);
     }
 
-    // Knob body with a subtle top light
-    const float bodyR = radius * 0.72f;
+    // Body: flat dark face with a crisp rim (no soft shadow)
+    const float bodyR = radius * 0.70f;
     const auto body = juce::Rectangle<float> (bodyR * 2.0f, bodyR * 2.0f).withCentre (centre);
-    g.setColour (juce::Colours::black.withAlpha (0.35f));
-    g.fillEllipse (body.translated (0.0f, 2.0f));
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff2e3546), centre.x, body.getY(),
-                                             juce::Colour (0xff181c26), centre.x, body.getBottom(), false));
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff1c1f26), centre.x, body.getY(),
+                                             juce::Colour (0xff101216), centre.x, body.getBottom(), false));
     g.fillEllipse (body);
-    g.setColour (juce::Colours::white.withAlpha (slider.isMouseOverOrDragging() ? 0.16f : 0.08f));
-    g.drawEllipse (body.reduced (0.5f), 1.0f);
+    g.setColour (hot ? juce::Colour (0xff4a505c) : juce::Colour (0xff30343d));
+    g.drawEllipse (body.reduced (0.6f), 1.2f);
 
-    // Pointer
+    // Pointer: a sharp tapered needle from near the centre to the rim, tipped in the accent colour
     const juce::Point<float> dir (std::sin (angle), -std::cos (angle));
-    const auto p1 = centre + dir * (bodyR * 0.35f);
-    const auto p2 = centre + dir * (bodyR * 0.86f);
+    const juce::Point<float> side (-dir.y, dir.x);
+    const float baseHalf = juce::jmax (1.6f, bodyR * 0.085f);
+    const auto tip = centre + dir * (bodyR * 0.94f);
+    const auto base = centre + dir * (bodyR * 0.22f);
+    juce::Path needle;
+    needle.addTriangle (tip, base + side * baseHalf, base - side * baseHalf);
     g.setColour (Palette::textBright);
-    g.drawLine ({ p1, p2 }, juce::jmax (2.0f, radius * 0.07f));
+    g.fillPath (needle);
+    g.setColour (enabled ? accent : accent.withSaturation (0.0f));
+    g.drawLine ({ centre + dir * (bodyR * 0.72f), tip }, juce::jmax (1.4f, baseHalf * 0.55f));
 }
 
 juce::Label* ChorusLookAndFeel::createSliderTextBox (juce::Slider& slider)

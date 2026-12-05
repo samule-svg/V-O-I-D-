@@ -4,7 +4,7 @@ const juce::Colour HarmonyPanel::accent (0xffff4d5e);   // pedal red
 
 namespace
 {
-    const juce::Colour pill       (0xff0d1016);
+    const juce::Colour pill       (0xff15171d);   // a step above the black panel
     const juce::Colour textBright (0xffe8ecf4);
     const juce::Colour textDim    (0xff8a93a6);
     const juce::Colour ledOff     (0xff3a1a1f);
