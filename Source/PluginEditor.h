@@ -2,6 +2,7 @@
 
 #include "PluginProcessor.h"
 #include "ChromaMap.h"
+#include "HarmonyPanel.h"
 #include <array>
 
 // Custom look for the knobs and their value boxes
@@ -41,8 +42,9 @@ private:
     ChorusLookAndFeel lookAndFeel;   // declared first so it outlives the knobs
     std::array<Knob, modulationKnobs + toneKnobs> knobs;
     ChromaMap chromaMap;
+    HarmonyPanel harmonyPanel;
 
-    juce::Rectangle<int> headerArea, modulationArea, toneArea, mapHeaderArea;
+    juce::Rectangle<int> headerArea, modulationArea, toneArea, harmonyArea, mapHeaderArea;
     juce::Image logo1x, logo2x;   // hand-drawn logo, traced from the pen drawing
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChorusAudioProcessorEditor)

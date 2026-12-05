@@ -36,6 +36,9 @@ target_sources(Thesia PRIVATE
     Source/ChromaAnalyzer.h
     Source/ChromaMap.h
     Source/ChromaMap.cpp
+    Source/HarmonyEngine.h
+    Source/HarmonyPanel.h
+    Source/HarmonyPanel.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
 )
@@ -64,6 +67,10 @@ if(THESIA_BUILD_TESTS)
     target_include_directories(ChorusEngineTests PRIVATE Source)
     add_test(NAME ChorusEngineTests COMMAND ChorusEngineTests)
 
+    add_executable(HarmonyEngineTests tests/HarmonyEngineTests.cpp)
+    target_include_directories(HarmonyEngineTests PRIVATE Source)
+    add_test(NAME HarmonyEngineTests COMMAND HarmonyEngineTests)
+
     add_executable(ChromaAnalyzerTests tests/ChromaAnalyzerTests.cpp)
     target_include_directories(ChromaAnalyzerTests PRIVATE Source)
     add_test(NAME ChromaAnalyzerTests COMMAND ChromaAnalyzerTests)
@@ -77,7 +84,8 @@ if(THESIA_BUILD_PREVIEW)
         tools/Preview.cpp
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp
-        Source/ChromaMap.cpp)
+        Source/ChromaMap.cpp
+        Source/HarmonyPanel.cpp)
     target_compile_definitions(ThesiaPreview PRIVATE
         "JucePlugin_Name=\"Thesia\""
         JUCE_MODAL_LOOPS_PERMITTED=1

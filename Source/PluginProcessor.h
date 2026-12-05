@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "ChorusEngine.h"
+#include "HarmonyEngine.h"
 
 class ChorusAudioProcessor : public juce::AudioProcessor
 {
@@ -56,11 +57,17 @@ private:
     std::atomic<float>* lowCutParam   = nullptr;
     std::atomic<float>* midCutParam   = nullptr;
     std::atomic<float>* midFreqParam  = nullptr;
+    std::atomic<float>* harmonyOnParam       = nullptr;
+    std::atomic<float>* harmonyIntervalParam = nullptr;
+    std::atomic<float>* harmonyPedalParam    = nullptr;
     std::atomic<float>* highCutParam  = nullptr;
 
     void pushVisualiserSamples (const juce::AudioBuffer<float>& buffer, int numChannels);
 
+    HarmonyEngine::Params readHarmonyParams() const;
+
     ChorusEngine engine;
+    HarmonyEngine harmony;   // runs before the chorus, so the chorus thickens the harmony too
 
     // Lock-free hand-off of output audio from the audio thread to the UI
     static constexpr int vizFifoSize = 1 << 16;

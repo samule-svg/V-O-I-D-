@@ -87,7 +87,7 @@ juce::Label* ChorusLookAndFeel::createSliderTextBox (juce::Slider& slider)
 // ---- Editor -------------------------------------------------------------------
 
 ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
-    : AudioProcessorEditor (&p), chromaMap (p)
+    : AudioProcessorEditor (&p), chromaMap (p), harmonyPanel (p)
 {
     setLookAndFeel (&lookAndFeel);
 
@@ -129,7 +129,8 @@ ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
     logo2x = juce::ImageCache::getFromMemory (BinaryData::logo_2x_png, BinaryData::logo_2x_pngSize);
 
     addAndMakeVisible (chromaMap);
-    setSize (760, 722);
+    addAndMakeVisible (harmonyPanel);
+    setSize (1070, 722);
 }
 
 ChorusAudioProcessorEditor::~ChorusAudioProcessorEditor()
@@ -188,6 +189,7 @@ void ChorusAudioProcessorEditor::paint (juce::Graphics& g)
     };
     section (modulationArea, "MODULATION", Palette::modulation);
     section (toneArea, "TONE", Palette::tone);
+    section (harmonyArea, "HARMONY", HarmonyPanel::accent);
 
     // Map caption
     g.setColour (Palette::textDim);
@@ -205,10 +207,17 @@ void ChorusAudioProcessorEditor::resized()
     headerArea = area.removeFromTop (logoDisplayHeight + 12);
     area.removeFromTop (12);
 
-    modulationArea = area.removeFromTop (138);
-    area.removeFromTop (10);
-    toneArea = area.removeFromTop (138);
+    // Modulation and Tone on the left, Harmony as a column on the right
+    auto controls = area.removeFromTop (138 + 10 + 138);
+    auto left = controls.removeFromLeft (732);
+    controls.removeFromLeft (10);
+    harmonyArea = controls;
+    modulationArea = left.removeFromTop (138);
+    left.removeFromTop (10);
+    toneArea = left.removeFromTop (138);
     area.removeFromTop (12);
+
+    harmonyPanel.setBounds (harmonyArea.reduced (14, 0).withTrimmedTop (28).withTrimmedBottom (10));
 
     mapHeaderArea = area.removeFromTop (22).reduced (2, 0);
     area.removeFromTop (4);

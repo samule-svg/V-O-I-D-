@@ -23,6 +23,30 @@ A stereo chorus plugin with a live chromesthesia map (VST3, plus AU on Mac, plus
 - **High Cut**: 12 dB/oct low-pass, 1 kHz to 20 kHz (Off). Darker, more vintage chorus.
 - **Mix**: dry/wet balance. At 0 % the output is exactly your input.
 
+**Harmony** (the HARMONY column of a Whammy-style pedal)
+- Adds a pitch-shifted harmony note on top of your unchanged signal, like a second guitar,
+  before the chorus (so the chorus thickens the harmony too). Works on chords as well as single notes.
+- **Intervals**: click one of the nine pairs. Each pair is *heel* / *toe*:
+
+  | # | Heel | Toe | Semitones |
+  |---|------|-----|-----------|
+  | 1 | Octave down | Octave up | −12 / +12 |
+  | 2 | 5th down | 4th down | −7 / −5 |
+  | 3 | 4th down | 3rd down | −5 / −3 |
+  | 4 | 5th up | 7th up | +7 / +11 |
+  | 5 | 5th up | 6th up | +7 / +9 |
+  | 6 | 4th up | 5th up | +5 / +7 |
+  | 7 | 3rd up | 4th up | +4 / +5 |
+  | 8 | ♭3rd up | 3rd up | +3 / +4 |
+  | 9 | 2nd up | 3rd up | +2 / +4 |
+
+- **Pedal**: stands in for the treadle. Heel plays the first interval, toe the second, and in
+  between the harmony bends smoothly from one to the other. Map it to an expression pedal or
+  MIDI controller in your DAW to play it with your foot.
+- **On**: switches the harmony in and out (click-free).
+- The harmony voice runs ~32 ms behind the dry signal (phase-vocoder pitch shifting); the dry
+  signal itself is never delayed.
+
 Double-click any knob to reset it, or click its value to type one in (e.g. `1.2k`, `off`).
 
 ## Chromesthesia map

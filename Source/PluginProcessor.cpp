@@ -17,6 +17,9 @@ ChorusAudioProcessor::ChorusAudioProcessor()
     lowCutParam   = apvts.getRawParameterValue ("lowcut");
     midCutParam   = apvts.getRawParameterValue ("midcut");
     midFreqParam  = apvts.getRawParameterValue ("midfreq");
+    harmonyOnParam       = apvts.getRawParameterValue ("harmony");
+    harmonyIntervalParam = apvts.getRawParameterValue ("harmonyinterval");
+    harmonyPedalParam    = apvts.getRawParameterValue ("harmonypedal");
     highCutParam  = apvts.getRawParameterValue ("highcut");
 }
 
@@ -125,6 +128,34 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChorusAudioProcessor::create
         Attr().withStringFromValueFunction ([hz] (float v, int) { return v >= E::maxHighCutHz ? String ("Off") : hz (v); })
               .withValueFromStringFunction (parse (E::maxHighCutHz))));
 
+    // ---- Harmony (version 4): the HARMONY column of a Whammy-style pedal --------
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "harmony", 4 }, "Harmony", false));
+
+    StringArray intervalNames;
+    for (const auto& iv : HarmonyEngine::intervals())
+    {
+        auto describe = [] (int semis, const char* name)
+        {
+            return String (semis < 0 ? "Down " : "Up ") + name;
+        };
+        intervalNames.add (describe (iv.heelSemitones, iv.heelName) + " / " + describe (iv.toeSemitones, iv.toeName));
+    }
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "harmonyinterval", 4 }, "Harmony Interval",
+                                                         intervalNames, 0));
+
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "harmonypedal", 4 }, "Harmony Pedal",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f,
+        Attr().withStringFromValueFunction ([] (float v, int)
+              {
+                  return v <= 0.0f ? String ("Heel") : v >= 100.0f ? String ("Toe") : String (roundToInt (v)) + " %";
+              })
+              .withValueFromStringFunction ([] (const String& t)
+              {
+                  const auto l = t.trim().toLowerCase();
+                  return l.startsWith ("heel") ? 0.0f : l.startsWith ("toe") ? 100.0f
+                       : t.retainCharacters ("0123456789.").getFloatValue();
+              })));
+
     return { p.begin(), p.end() };
 }
 
@@ -157,8 +188,19 @@ ChorusEngine::Params ChorusAudioProcessor::readParams() const
     return p;
 }
 
+HarmonyEngine::Params ChorusAudioProcessor::readHarmonyParams() const
+{
+    HarmonyEngine::Params p;
+    p.enabled  = harmonyOnParam->load() >= 0.5f;
+    p.interval = juce::roundToInt (harmonyIntervalParam->load());
+    p.pedal    = harmonyPedalParam->load() * 0.01f;   // knob is 0-100 %
+    return p;
+}
+
 void ChorusAudioProcessor::prepareToPlay (double sampleRate, int)
 {
+    harmony.setParams (readHarmonyParams());
+    harmony.prepare (sampleRate, getTotalNumOutputChannels());
     engine.setParams (readParams());
     engine.prepare (sampleRate, getTotalNumOutputChannels());
     vizSampleRate.store (sampleRate);
@@ -167,6 +209,7 @@ void ChorusAudioProcessor::prepareToPlay (double sampleRate, int)
 void ChorusAudioProcessor::reset()
 {
     engine.reset();
+    harmony.reset();
 }
 
 void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -188,9 +231,16 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             buffer.clear (ch, 0, numSamples);
     }
 
+    harmony.setParams (readHarmonyParams());
     engine.setParams (readParams());
     if (snapPending.exchange (false))
+    {
         engine.snapToTarget();
+        harmony.snapToTarget();
+    }
+
+    // Harmony first (adds the shifted note to the unchanged input), then the chorus
+    harmony.process (buffer.getArrayOfWritePointers(), juce::jmin (numOut, 2), numSamples);
     engine.process (buffer.getArrayOfWritePointers(), juce::jmin (numOut, 2), numSamples);
 
     pushVisualiserSamples (buffer, juce::jmin (numOut, 2));
