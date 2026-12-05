@@ -1,0 +1,132 @@
+// Checks all 100 factory presets: valid, in range, distinct, actually using the
+// sections they claim, stable, and level-matched to the dry signal. No JUCE needed.
+
+#include "ParamInfo.h"
+#include "FactoryPresets.h"
+#include "TestSignal.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <set>
+#include <string>
+
+static int failures = 0;
+
+#define CHECK(cond, msg)                                                         \
+    do {                                                                         \
+        if (! (cond)) { std::printf ("  FAIL: %s  (%s:%d)\n", std::string (msg).c_str(), __FILE__, __LINE__); ++failures; } \
+    } while (0)
+
+static ParamInfo::Values valuesOf (const FactoryPreset& p)
+{
+    auto v = ParamInfo::defaults();
+    for (const auto& pv : p.values)
+        if (const int i = ParamInfo::indexOf (pv.id); i >= 0)
+            v[(size_t) i] = pv.value;
+    return v;
+}
+
+static bool differs (float a, float b) { return std::abs (a - b) > 1.0e-6f; }
+
+int main()
+{
+    using namespace ParamInfo;
+    const auto& list = factoryPresets();
+    const auto def = defaults();
+
+    std::puts ("there are 50 Harmony and 50 Full presets with unique, short names");
+    int harmonyCount = 0, fullCount = 0;
+    std::set<std::string> names;
+    for (const auto& p : list)
+    {
+        const std::string cat = p.category;
+        harmonyCount += cat == "Harmony";
+        fullCount += cat == "Full";
+        CHECK (cat == "Harmony" || cat == "Full", std::string (p.name) + ": unknown category " + cat);
+        CHECK (names.insert (p.name).second, std::string ("duplicate name: ") + p.name);
+        CHECK (std::string (p.name).size() <= 24, std::string (p.name) + ": name too long for the menu");
+    }
+    CHECK (harmonyCount == 50 && fullCount == 50, "counts: " + std::to_string (harmonyCount) + " harmony, " + std::to_string (fullCount) + " full");
+
+    std::puts ("every value names a real parameter and sits inside its range");
+    for (const auto& p : list)
+        for (const auto& pv : p.values)
+        {
+            const int i = indexOf (pv.id);
+            const std::string where = std::string (p.name) + " / " + pv.id;
+            CHECK (i >= 0, where + ": no such parameter");
+            if (i < 0) continue;
+            const auto& s = specs()[(size_t) i];
+            CHECK (pv.value >= s.min && pv.value <= s.max, where + " = " + std::to_string (pv.value) + " out of range");
+            CHECK (i != reference, where + ": presets must not change the tuning reference");
+            if (i == harmony || i == unison || i == harmonyinterval || i == unisonvoices)
+                CHECK (std::abs (pv.value - std::round (pv.value)) < 1.0e-6f, where + " must be a whole number");
+        }
+
+    std::puts ("no two presets are identical");
+    for (size_t a = 0; a < list.size(); ++a)
+        for (size_t b = a + 1; b < list.size(); ++b)
+        {
+            const auto va = valuesOf (list[a]), vb = valuesOf (list[b]);
+            bool same = true;
+            for (int i = 0; i < count; ++i)
+                if (i != master && differs (va[(size_t) i], vb[(size_t) i])) same = false;
+            CHECK (! same, std::string (list[a].name) + " and " + list[b].name + " are the same sound");
+        }
+
+    std::puts ("Harmony presets use the harmony, and cover every interval at heel and toe");
+    std::set<std::pair<int, int>> covered;   // (interval, heel=0 / toe=1)
+    for (const auto& p : list)
+    {
+        if (std::string (p.category) != "Harmony") continue;
+        const auto v = valuesOf (p);
+        CHECK (v[harmony] >= 0.5f, std::string (p.name) + ": harmony is off");
+        const int iv = (int) std::lround (v[harmonyinterval]);
+        if (v[harmonypedal] <= 0.0f)   covered.insert ({ iv, 0 });
+        if (v[harmonypedal] >= 100.0f) covered.insert ({ iv, 1 });
+    }
+    for (int iv = 0; iv < HarmonyEngine::numIntervals; ++iv)
+        CHECK (covered.count ({ iv, 0 }) && covered.count ({ iv, 1 }), "interval setting " + std::to_string (iv + 1) + " needs a heel and a toe preset");
+
+    std::puts ("Full presets use at least four of the five sections");
+    for (const auto& p : list)
+    {
+        if (std::string (p.category) != "Full") continue;
+        const auto v = valuesOf (p);
+        auto any = [&] (std::initializer_list<Index> ids) { for (auto i : ids) if (differs (v[(size_t) i], def[(size_t) i])) return true; return false; };
+        const int used = (int) any ({ rate, depth, delay, feedback, width })
+                       + (int) any ({ drive, lowcut, midcut, highcut, mix })
+                       + (int) (v[harmony] >= 0.5f)
+                       + (int) (v[unison] >= 0.5f)
+                       + (int) any ({ globalmix, master });
+        CHECK (used >= 4, std::string (p.name) + " uses only " + std::to_string (used) + " sections");
+    }
+
+    std::puts ("every preset is stable and plays at the dry level (within 1.5 dB), without clipping");
+    const double sr = 48000.0;
+    const auto input = TestSignal::guitarChords (sr, 6.0);
+    const double inDb = TestSignal::rmsDb (input.l, input.r, (size_t) sr);
+    double worstLevel = 0.0, worstPeak = 0.0;
+    for (const auto& p : list)
+    {
+        const auto out = TestSignal::render (valuesOf (p), input, sr);
+        bool finite = true; double pk = 0.0;
+        for (size_t i = 0; i < out.l.size(); ++i)
+        {
+            finite = finite && std::isfinite (out.l[i]) && std::isfinite (out.r[i]);
+            pk = std::max ({ pk, (double) std::abs (out.l[i]), (double) std::abs (out.r[i]) });
+        }
+        const double level = TestSignal::rmsDb (out.l, out.r, (size_t) sr) - inDb;
+        worstLevel = std::max (worstLevel, std::abs (level));
+        worstPeak = std::max (worstPeak, pk);
+        CHECK (finite, std::string (p.name) + ": produced NaN/inf");
+        CHECK (std::abs (level) <= 1.5, std::string (p.name) + ": level off by " + std::to_string (level) + " dB (rerun tools/LevelMatch)");
+        CHECK (pk < 1.0, std::string (p.name) + ": clips (peak " + std::to_string (pk) + ")");
+    }
+    std::printf ("    worst level difference %.2f dB, highest peak %.2f dBFS\n", worstLevel, 20.0 * std::log10 (worstPeak));
+
+    std::printf ("\n%s (%d failure%s)\n", failures == 0 ? "ALL TESTS PASSED" : "TESTS FAILED",
+                 failures, failures == 1 ? "" : "s");
+    return failures == 0 ? 0 : 1;
+}

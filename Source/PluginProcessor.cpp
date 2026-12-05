@@ -7,27 +7,12 @@ ChorusAudioProcessor::ChorusAudioProcessor()
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
-    rateParam     = apvts.getRawParameterValue ("rate");
-    depthParam    = apvts.getRawParameterValue ("depth");
-    delayParam    = apvts.getRawParameterValue ("delay");
-    feedbackParam = apvts.getRawParameterValue ("feedback");
-    widthParam    = apvts.getRawParameterValue ("width");
-    mixParam      = apvts.getRawParameterValue ("mix");
-    driveParam    = apvts.getRawParameterValue ("drive");
-    lowCutParam   = apvts.getRawParameterValue ("lowcut");
-    midCutParam   = apvts.getRawParameterValue ("midcut");
-    midFreqParam  = apvts.getRawParameterValue ("midfreq");
-    harmonyOnParam       = apvts.getRawParameterValue ("harmony");
-    harmonyIntervalParam = apvts.getRawParameterValue ("harmonyinterval");
-    harmonyPedalParam    = apvts.getRawParameterValue ("harmonypedal");
-    unisonOnParam        = apvts.getRawParameterValue ("unison");
-    unisonVoicesParam    = apvts.getRawParameterValue ("unisonvoices");
-    unisonDetuneParam    = apvts.getRawParameterValue ("unisondetune");
-    unisonSpreadParam    = apvts.getRawParameterValue ("unisonspread");
-    unisonBlendParam     = apvts.getRawParameterValue ("unisonblend");
-    masterParam          = apvts.getRawParameterValue ("master");
-    globalMixParam       = apvts.getRawParameterValue ("globalmix");
-    highCutParam  = apvts.getRawParameterValue ("highcut");
+    // Cache every parameter's value pointer, in ParamInfo order
+    for (int i = 0; i < ParamInfo::count; ++i)
+    {
+        raw[(size_t) i] = apvts.getRawParameterValue (ParamInfo::specs()[(size_t) i].id);
+        jassert (raw[(size_t) i] != nullptr);   // every ParamInfo ID must exist
+    }
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout ChorusAudioProcessor::createLayout()
@@ -216,50 +201,18 @@ bool ChorusAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) c
         || (in == mono && out == stereo);
 }
 
-ChorusEngine::Params ChorusAudioProcessor::readParams() const
+ParamInfo::Values ChorusAudioProcessor::currentValues() const
 {
-    ChorusEngine::Params p;
-    p.rateHz   = rateParam->load();
-    p.depthMs  = depthParam->load();
-    p.delayMs  = delayParam->load();
-    p.feedback = feedbackParam->load();
-    p.widthDeg = widthParam->load();
-    p.mix      = mixParam->load() * 0.01f;   // knob is 0-100 %
-    p.drive     = driveParam->load() * 0.01f; // knob is 0-100 %
-    p.lowCutHz  = lowCutParam->load();
-    p.midCutDb  = midCutParam->load();
-    p.midFreqHz = midFreqParam->load();
-    p.highCutHz = highCutParam->load();
-    return p;
+    ParamInfo::Values v {};
+    for (size_t i = 0; i < raw.size(); ++i)
+        v[i] = raw[i]->load();
+    return v;
 }
 
-HarmonyEngine::Params ChorusAudioProcessor::readHarmonyParams() const
-{
-    HarmonyEngine::Params p;
-    p.enabled  = harmonyOnParam->load() >= 0.5f;
-    p.interval = juce::roundToInt (harmonyIntervalParam->load());
-    p.pedal    = harmonyPedalParam->load() * 0.01f;   // knob is 0-100 %
-    return p;
-}
-
-UnisonEngine::Params ChorusAudioProcessor::readUnisonParams() const
-{
-    UnisonEngine::Params p;
-    p.enabled     = unisonOnParam->load() >= 0.5f;
-    p.voices      = juce::roundToInt (unisonVoicesParam->load());
-    p.detuneCents = unisonDetuneParam->load();
-    p.spread      = unisonSpreadParam->load() * 0.01f;
-    p.blend       = unisonBlendParam->load() * 0.01f;
-    return p;
-}
-
-OutputStage::Params ChorusAudioProcessor::readOutputParams() const
-{
-    OutputStage::Params p;
-    p.mix      = globalMixParam->load() * 0.01f;
-    p.masterDb = masterParam->load();
-    return p;
-}
+ChorusEngine::Params ChorusAudioProcessor::readParams() const          { return ParamInfo::chorus (currentValues()); }
+HarmonyEngine::Params ChorusAudioProcessor::readHarmonyParams() const  { return ParamInfo::harmonyParams (currentValues()); }
+UnisonEngine::Params ChorusAudioProcessor::readUnisonParams() const    { return ParamInfo::unisonParams (currentValues()); }
+OutputStage::Params ChorusAudioProcessor::readOutputParams() const     { return ParamInfo::outputParams (currentValues()); }
 
 void ChorusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
@@ -369,9 +322,55 @@ void ChorusAudioProcessor::discardVisualiserSamples()
     vizFifo.read (vizFifo.getNumReady());
 }
 
+int ChorusAudioProcessor::getNumPrograms()
+{
+    return 1 + (int) factoryPresets().size();
+}
+
+const juce::String ChorusAudioProcessor::getProgramName (int index)
+{
+    if (index == 0)
+        return "Init";
+    const auto& list = factoryPresets();
+    return juce::isPositiveAndBelow (index - 1, (int) list.size()) ? juce::String (list[(size_t) index - 1].name) : juce::String();
+}
+
+juce::String ChorusAudioProcessor::getProgramCategory (int index) const
+{
+    const auto& list = factoryPresets();
+    return juce::isPositiveAndBelow (index - 1, (int) list.size()) ? juce::String (list[(size_t) index - 1].category) : juce::String();
+}
+
+void ChorusAudioProcessor::setCurrentProgram (int index)
+{
+    if (! juce::isPositiveAndBelow (index, getNumPrograms()))
+        return;
+
+    // Start from the defaults, then apply the preset's values
+    auto values = ParamInfo::defaults();
+    if (index > 0)
+        for (const auto& pv : factoryPresets()[(size_t) index - 1].values)
+            if (const int i = ParamInfo::indexOf (pv.id); i >= 0)
+                values[(size_t) i] = pv.value;
+
+    for (int i = 0; i < ParamInfo::count; ++i)
+    {
+        if (i == ParamInfo::reference)
+            continue;   // presets never change the tuning you set on the map
+        if (auto* param = apvts.getParameter (ParamInfo::specs()[(size_t) i].id))
+            param->setValueNotifyingHost (param->convertTo0to1 (values[(size_t) i]));
+    }
+
+    currentProgram = index;
+    snapPending.store (true);   // jump straight to the new sound instead of gliding
+    updateHostDisplay (ChangeDetails().withProgramChanged (true));
+}
+
 void ChorusAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    if (auto xml = apvts.copyState().createXml())
+    auto state = apvts.copyState();
+    state.setProperty ("program", currentProgram, nullptr);   // remember which preset was loaded
+    if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
 
@@ -381,6 +380,7 @@ void ChorusAudioProcessor::setStateInformation (const void* data, int sizeInByte
         if (xml->hasTagName (apvts.state.getType()))
         {
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
+            currentProgram = juce::jlimit (0, getNumPrograms() - 1, (int) apvts.state.getProperty ("program", 0));
             // Loaded presets should apply instantly, not glide from the old settings.
             // This runs on the UI thread, so ask the audio thread to do it.
             snapPending.store (true);

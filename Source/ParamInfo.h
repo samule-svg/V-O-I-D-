@@ -1,0 +1,128 @@
+#pragma once
+
+// Every parameter's ID, range and default in one place, plus the conversion from
+// knob values to each engine's settings. Shared by the plugin, the factory presets
+// and the tests, so they can never disagree. No JUCE dependency.
+
+#include "ChorusEngine.h"
+#include "HarmonyEngine.h"
+#include "UnisonEngine.h"
+#include "OutputStage.h"
+
+#include <array>
+#include <cmath>
+#include <cstring>
+
+namespace ParamInfo
+{
+    enum Index
+    {
+        rate, depth, delay, feedback, width, mix,
+        drive, lowcut, midcut, midfreq, highcut,
+        harmony, harmonyinterval, harmonypedal,
+        unison, unisonvoices, unisondetune, unisonspread, unisonblend,
+        globalmix, master,
+        reference,
+        count
+    };
+
+    struct Spec { const char* id; float min, max, def; };
+
+    // Values are in the units the knobs show (Hz, ms, %, dB ...); switches are 0/1.
+    inline const std::array<Spec, count>& specs()
+    {
+        static const std::array<Spec, count> s {{
+            { "rate",            ChorusEngine::minRateHz,      ChorusEngine::maxRateHz,       0.8f },
+            { "depth",           0.0f,                         ChorusEngine::maxDepthMs,      3.0f },
+            { "delay",           ChorusEngine::minBaseDelayMs, ChorusEngine::maxBaseDelayMs, 12.0f },
+            { "feedback",       -ChorusEngine::maxFeedback,    ChorusEngine::maxFeedback,     0.0f },
+            { "width",           0.0f,                         180.0f,                       90.0f },
+            { "mix",             0.0f,                         100.0f,                       50.0f },
+            { "drive",           0.0f,                         100.0f,                        0.0f },
+            { "lowcut",          ChorusEngine::minLowCutHz,    ChorusEngine::maxLowCutHz,     ChorusEngine::minLowCutHz },
+            { "midcut",          0.0f,                         ChorusEngine::maxMidCutDb,     0.0f },
+            { "midfreq",         ChorusEngine::minMidFreqHz,   ChorusEngine::maxMidFreqHz,    ChorusEngine::defaultMidFreqHz },
+            { "highcut",         ChorusEngine::minHighCutHz,   ChorusEngine::maxHighCutHz,    ChorusEngine::maxHighCutHz },
+            { "harmony",         0.0f,                         1.0f,                          0.0f },
+            { "harmonyinterval", 0.0f,                         (float) HarmonyEngine::numIntervals - 1.0f, 0.0f },
+            { "harmonypedal",    0.0f,                         100.0f,                        0.0f },
+            { "unison",          0.0f,                         1.0f,                          0.0f },
+            { "unisonvoices",    (float) UnisonEngine::minVoices, (float) UnisonEngine::maxVoices, 4.0f },
+            { "unisondetune",    0.0f,                         UnisonEngine::maxDetuneCents, 12.0f },
+            { "unisonspread",    0.0f,                         100.0f,                       70.0f },
+            { "unisonblend",     0.0f,                         100.0f,                       50.0f },
+            { "globalmix",       0.0f,                         100.0f,                      100.0f },
+            { "master",          OutputStage::minMasterDb,     OutputStage::maxMasterDb,      0.0f },
+            { "reference",       415.0f,                       466.0f,                      440.0f },
+        }};
+        return s;
+    }
+
+    using Values = std::array<float, count>;
+
+    inline Values defaults()
+    {
+        Values v {};
+        for (int i = 0; i < count; ++i)
+            v[(size_t) i] = specs()[(size_t) i].def;
+        return v;
+    }
+
+    // Index of a parameter ID, or -1 if there is no such parameter
+    inline int indexOf (const char* id)
+    {
+        for (int i = 0; i < count; ++i)
+            if (std::strcmp (specs()[(size_t) i].id, id) == 0)
+                return i;
+        return -1;
+    }
+
+    inline float get (const Values& v, Index i) { return v[(size_t) i]; }
+
+    // ---- Knob values -> engine settings --------------------------------------
+
+    inline ChorusEngine::Params chorus (const Values& v)
+    {
+        ChorusEngine::Params p;
+        p.rateHz    = get (v, rate);
+        p.depthMs   = get (v, depth);
+        p.delayMs   = get (v, delay);
+        p.feedback  = get (v, feedback);
+        p.widthDeg  = get (v, width);
+        p.mix       = get (v, mix) * 0.01f;      // knob is 0-100 %
+        p.drive     = get (v, drive) * 0.01f;    // knob is 0-100 %
+        p.lowCutHz  = get (v, lowcut);
+        p.midCutDb  = get (v, midcut);
+        p.midFreqHz = get (v, midfreq);
+        p.highCutHz = get (v, highcut);
+        return p;
+    }
+
+    inline HarmonyEngine::Params harmonyParams (const Values& v)
+    {
+        HarmonyEngine::Params p;
+        p.enabled  = get (v, harmony) >= 0.5f;
+        p.interval = (int) std::lround (get (v, harmonyinterval));
+        p.pedal    = get (v, harmonypedal) * 0.01f;
+        return p;
+    }
+
+    inline UnisonEngine::Params unisonParams (const Values& v)
+    {
+        UnisonEngine::Params p;
+        p.enabled     = get (v, unison) >= 0.5f;
+        p.voices      = (int) std::lround (get (v, unisonvoices));
+        p.detuneCents = get (v, unisondetune);
+        p.spread      = get (v, unisonspread) * 0.01f;
+        p.blend       = get (v, unisonblend) * 0.01f;
+        return p;
+    }
+
+    inline OutputStage::Params outputParams (const Values& v)
+    {
+        OutputStage::Params p;
+        p.mix      = get (v, globalmix) * 0.01f;
+        p.masterDb = get (v, master);
+        return p;
+    }
+}

@@ -6,6 +6,8 @@
 #include "ChromaAnalyzer.h"
 #include "UnisonEngine.h"
 #include "OutputStage.h"
+#include "ParamInfo.h"
+#include "FactoryPresets.h"
 
 class ChorusAudioProcessor : public juce::AudioProcessor
 {
@@ -29,10 +31,12 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return ChorusEngine::tailSeconds(); }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return {}; }
+    // Factory presets: program 0 is "Init" (all defaults), then the 100 presets
+    int getNumPrograms() override;
+    int getCurrentProgram() override { return currentProgram; }
+    void setCurrentProgram (int index) override;
+    const juce::String getProgramName (int index) override;
+    juce::String getProgramCategory (int index) const;
     void changeProgramName (int, const juce::String&) override {}
 
     void getStateInformation (juce::MemoryBlock& destData) override;
@@ -50,27 +54,9 @@ public:
 private:
     ChorusEngine::Params readParams() const;
 
-    std::atomic<float>* rateParam     = nullptr;
-    std::atomic<float>* depthParam    = nullptr;
-    std::atomic<float>* delayParam    = nullptr;
-    std::atomic<float>* feedbackParam = nullptr;
-    std::atomic<float>* widthParam    = nullptr;
-    std::atomic<float>* mixParam      = nullptr;
-    std::atomic<float>* driveParam    = nullptr;
-    std::atomic<float>* lowCutParam   = nullptr;
-    std::atomic<float>* midCutParam   = nullptr;
-    std::atomic<float>* midFreqParam  = nullptr;
-    std::atomic<float>* harmonyOnParam       = nullptr;
-    std::atomic<float>* harmonyIntervalParam = nullptr;
-    std::atomic<float>* harmonyPedalParam    = nullptr;
-    std::atomic<float>* unisonOnParam        = nullptr;
-    std::atomic<float>* unisonVoicesParam    = nullptr;
-    std::atomic<float>* unisonDetuneParam    = nullptr;
-    std::atomic<float>* unisonSpreadParam    = nullptr;
-    std::atomic<float>* unisonBlendParam     = nullptr;
-    std::atomic<float>* masterParam          = nullptr;
-    std::atomic<float>* globalMixParam       = nullptr;
-    std::atomic<float>* highCutParam  = nullptr;
+    std::array<std::atomic<float>*, ParamInfo::count> raw {};   // value pointers, in ParamInfo order
+    int currentProgram = 0;
+    ParamInfo::Values currentValues() const;
 
     void pushVisualiserSamples (const juce::AudioBuffer<float>& buffer, int numChannels);
 

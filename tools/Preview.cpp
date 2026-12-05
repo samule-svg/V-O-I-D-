@@ -38,6 +38,64 @@ int main (int argc, char* argv[])
 
     ChorusAudioProcessor processor;
 
+    // 1. The shared parameter table must match the plugin's real parameters exactly
+    for (const auto& spec : ParamInfo::specs())
+    {
+        auto* param = dynamic_cast<juce::RangedAudioParameter*> (processor.apvts.getParameter (spec.id));
+        if (param == nullptr)
+        {
+            std::printf ("ERROR: parameter '%s' is missing from the plugin\n", spec.id);
+            return 1;
+        }
+        const auto& range = param->getNormalisableRange();
+        const float def = param->convertFrom0to1 (param->getDefaultValue());
+        if (std::abs (range.start - spec.min) > 1.0e-4f || std::abs (range.end - spec.max) > 1.0e-4f || std::abs (def - spec.def) > 1.0e-3f)
+        {
+            std::printf ("ERROR: '%s' is %g..%g (default %g) in the plugin but %g..%g (default %g) in ParamInfo\n",
+                         spec.id, (double) range.start, (double) range.end, (double) def, (double) spec.min, (double) spec.max, (double) spec.def);
+            return 1;
+        }
+    }
+    if ((int) processor.getParameters().size() != ParamInfo::count)
+    {
+        std::printf ("ERROR: the plugin has %d parameters but ParamInfo lists %d\n", (int) processor.getParameters().size(), ParamInfo::count);
+        return 1;
+    }
+    std::printf ("Parameter table matches the plugin (%d parameters)\n", ParamInfo::count);
+
+    // 2. Every preset loads and plays cleanly in the real plugin
+    {
+        processor.prepareToPlay (48000.0, 1024);
+        juce::AudioBuffer<float> buf (2, 1024);
+        juce::MidiBuffer none;
+        for (int prog = 0; prog < processor.getNumPrograms(); ++prog)
+        {
+            processor.setCurrentProgram (prog);
+            if (processor.getCurrentProgram() != prog)
+            {
+                std::printf ("ERROR: preset %d did not load\n", prog);
+                return 1;
+            }
+            for (int b = 0; b < 12; ++b)
+            {
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < 1024; ++i)
+                        buf.setSample (ch, i, 0.3f * (float) std::sin (0.031 * (b * 1024 + i)));
+                processor.processBlock (buf, none);
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < 1024; ++i)
+                        if (! std::isfinite (buf.getSample (ch, i)) || std::abs (buf.getSample (ch, i)) > 8.0f)
+                        {
+                            std::printf ("ERROR: preset '%s' produced a bad sample\n", processor.getProgramName (prog).toRawUTF8());
+                            return 1;
+                        }
+            }
+        }
+        std::printf ("All %d presets load and play cleanly\n", processor.getNumPrograms());
+        processor.setCurrentProgram (0);   // back to Init for the screenshot settings below
+        processor.releaseResources();
+    }
+
     // Show the Tone section in use
     auto set = [&processor] (const char* id, float value)
     {

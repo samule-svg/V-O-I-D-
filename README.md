@@ -63,6 +63,27 @@ A stereo chorus plugin with a live chromesthesia map (VST3, plus AU on Mac, plus
 
 Signal flow: input → Harmony → Unison → Chorus (Drive, Low/Mid/High Cut, chorus Mix) → global Mix → Master.
 
+## Presets
+Pick a preset from the menu at the top right of the window (or your DAW's preset menu); the
+arrows step through them. All presets are level-matched to the dry signal, so switching doesn't
+jump in volume, and none of them change the tuning reference you set on the map.
+
+- **Harmony (50)**: built around the Harmony panel. Every interval pair at heel and toe, plus
+  musical in-between bends (the bluesy quarter-tone third, tritones, the minor 7th), each with
+  chorus, tone and unison settings to suit.
+- **Full plugin (50)**: each uses at least four of the five sections. Studio choruses, vintage
+  BBD, flangers, rotary speakers, doublers, twelve-string, shoegaze walls, ambient pads, lo-fi
+  and telephone effects, and more.
+- **Init**: every knob at its default.
+
+To change or add presets, edit `tools/presets.py`, then run:
+```
+python3 tools/presets.py
+g++ -std=c++17 -O2 -ISource tools/LevelMatch.cpp -o levelmatch && ./levelmatch > tools/preset_levels.json
+python3 tools/presets.py
+```
+The second step re-measures every preset's loudness and sets its Master so it plays at the dry level.
+
 Double-click any knob to reset it, or click its value to type one in (e.g. `1.2k`, `off`).
 
 ## Chromesthesia map

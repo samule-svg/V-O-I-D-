@@ -39,6 +39,8 @@ target_sources(Thesia PRIVATE
     Source/HarmonyEngine.h
     Source/UnisonEngine.h
     Source/OutputStage.h
+    Source/ParamInfo.h
+    Source/FactoryPresets.h
     Source/HarmonyPanel.h
     Source/HarmonyPanel.cpp
     Source/PluginProcessor.cpp
@@ -76,6 +78,10 @@ if(THESIA_BUILD_TESTS)
     add_executable(OutputStageTests tests/OutputStageTests.cpp)
     target_include_directories(OutputStageTests PRIVATE Source)
     add_test(NAME OutputStageTests COMMAND OutputStageTests)
+
+    add_executable(FactoryPresetTests tests/FactoryPresetTests.cpp)
+    target_include_directories(FactoryPresetTests PRIVATE Source)
+    add_test(NAME FactoryPresetTests COMMAND FactoryPresetTests)
 
     add_executable(SignalChainTests tests/SignalChainTests.cpp)
     target_include_directories(SignalChainTests PRIVATE Source)

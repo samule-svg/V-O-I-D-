@@ -16,7 +16,7 @@ public:
     juce::Label* createSliderTextBox (juce::Slider&) override;
 };
 
-class ChorusAudioProcessorEditor : public juce::AudioProcessorEditor
+class ChorusAudioProcessorEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     explicit ChorusAudioProcessorEditor (ChorusAudioProcessor&);
@@ -50,6 +50,16 @@ private:
     HarmonyPanel harmonyPanel;
 
     juce::Rectangle<int> headerArea, modulationArea, toneArea, unisonArea, harmonyArea, outputArea, mapHeaderArea;
+
+    // Preset browser (header, right): previous / menu / next
+    void timerCallback() override;
+    void stepPreset (int delta);
+    ChorusAudioProcessor& processorRef;
+    juce::ComboBox presetBox;
+    // Drawn arrows (not font characters, which some systems can't display)
+    juce::ArrowButton prevPreset { "Previous preset", 0.5f, juce::Colour (0xff8a93a6) },
+                      nextPreset { "Next preset", 0.0f, juce::Colour (0xff8a93a6) };
+    juce::Rectangle<int> versionArea;
     juce::Image logo1x, logo2x;   // hand-drawn logo, traced from the pen drawing
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChorusAudioProcessorEditor)

@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Thesia factory presets.
+
+Edit the lists below, then run:   python3 tools/presets.py
+to regenerate Source/FactoryPresets.h. Any parameter not listed keeps its default.
+Values are in knob units (Hz, ms, %, dB, cents); switches are 1/0.
+
+Harmony intervals (pedal 0 = heel, 100 = toe, in between bends smoothly):
+  0 oct down / oct up      1 5th down / 4th down   2 4th down / m3 down
+  3 5th up / maj7 up       4 5th up / 6th up       5 4th up / 5th up
+  6 3rd up / 4th up        7 b3rd up / 3rd up      8 2nd up / 3rd up
+
+'master' values are set by tools/level_match (run it after changing a preset) so
+every preset plays at about the same loudness as the dry signal.
+"""
+
+import json, os, sys
+
+def H(interval, pedal=0, **kw):
+    """Harmony on with an interval and pedal position."""
+    return dict(harmony=1, harmonyinterval=interval, harmonypedal=pedal, **kw)
+
+def U(voices=4, detune=12, spread=70, blend=50, **kw):
+    """Unison on."""
+    return dict(unison=1, unisonvoices=voices, unisondetune=detune, unisonspread=spread, unisonblend=blend, **kw)
+
+def P(name, *parts, **kw):
+    d = {}
+    for p in parts:
+        d.update(p)
+    d.update(kw)
+    return (name, d)
+
+# ---------------------------------------------------------------------------------
+# 50 presets built around the Harmony panel: every interval pair, at heel, toe and
+# musically useful in-between bends, each with chorus/tone/unison to suit it.
+# ---------------------------------------------------------------------------------
+HARMONY = [
+    # Octaves (setting 1)
+    P("Octave Down Sub",        H(0, 0),   mix=30, rate=0.5, depth=2, highcut=8000),
+    P("Octave Up Sparkle",      H(0, 100), mix=45, rate=1.2, depth=2.5, lowcut=200, highcut=12000),
+    P("Octave Shimmer Wash",    H(0, 100), U(4, 8, 90, 40), feedback=0.45, delay=22, depth=6, rate=0.3, mix=60, highcut=9000),
+    P("Organ Octaves",          H(0, 0),   drive=25, mix=35, rate=4.5, depth=1.5),
+    P("Pedal Centre Doubler",   H(0, 50),  mix=40, rate=0.6, depth=2),            # halfway = unison pitch: a doubled voice
+    P("Octave Up Fuzz",         H(0, 100), drive=70, lowcut=150, highcut=9000, mix=45),
+    P("Sub Octave Bass Double", H(0, 0),   highcut=2500, mix=35, depth=1, rate=0.3),
+    P("Octave Down Ambient",    H(0, 0),   U(6, 12, 80, 40), feedback=0.5, delay=28, depth=8, rate=0.15, mix=65, highcut=6000),
+
+    # 5th down / 4th down (setting 2)
+    P("Power Fifth Below",      H(1, 0),   drive=30, lowcut=60, mix=25),
+    P("Fourth Below Choir",     H(1, 100), U(6, 15, 80, 50), mix=50, rate=0.4, depth=4),
+    P("Low Drone Fifth",        H(1, 0),   feedback=0.3, delay=25, mix=55, highcut=4000),
+    P("Dark Fourth Pad",        H(1, 100), highcut=3000, midcut=6, midfreq=900, mix=60, depth=6, rate=0.2),
+    P("Tritone Below Grit",     H(1, 50),  drive=40, mix=35, lowcut=80),         # halfway = tritone below
+
+    # 4th down / minor 3rd down (setting 3)
+    P("Fourth Below Clean",     H(2, 0),   mix=30),
+    P("Minor Third Below",      H(2, 100), mix=35, rate=0.7),
+    P("Melancholy Lower",       H(2, 100), U(4, 10, 70, 35), feedback=0.2, mix=50, highcut=7000),
+    P("Cello Fourths",          H(2, 0),   drive=20, highcut=5000, lowcut=80, depth=3, rate=0.4),
+    P("Major Third Below",      H(2, 50),  mix=35, rate=0.5, depth=2.5),         # halfway = major 3rd below
+
+    # 5th up / major 7th up (setting 4)
+    P("Fifth Up Lead",          H(3, 0),   mix=30, drive=15),
+    P("Major Seventh Dream",    H(3, 100), mix=55, feedback=0.35, delay=18, depth=5, rate=0.25, highcut=10000),
+    P("Seventh Heaven Pad",     H(3, 100), U(6, 18, 100, 50), mix=60, depth=5, rate=0.3),
+    P("Fifth Stack Wide",       H(3, 0),   U(4, 12, 100, 45), width=180, mix=45),
+    P("Dominant Seventh",       H(3, 75),  mix=40, rate=0.8, depth=2.5),         # 3/4 = minor 7th
+
+    # 5th up / 6th up (setting 5)
+    P("Country Sixths",         H(4, 100), mix=30, drive=10, rate=1, depth=1.5),
+    P("Fifth Lead Harmony",     H(4, 0),   mix=35, depth=2),
+    P("Steel Swell",            H(4, 0),   feedback=0.2, highcut=8000, mix=45, rate=0.35, depth=3),
+    P("Sixth Shimmer",          H(4, 100), U(4, 10, 80, 30), feedback=0.4, delay=20, mix=55),
+    P("Augmented Haze",         H(4, 50),  depth=5, rate=0.3, mix=50),           # halfway = augmented 5th
+
+    # 4th up / 5th up (setting 6)
+    P("Fourth Up Bright",       H(5, 0),   mix=30, lowcut=120),
+    P("Fifth Up Classic",       H(5, 100), mix=35),
+    P("Quartal Pad",            H(5, 0),   U(6, 14, 90, 45), depth=5, rate=0.3, mix=55),
+    P("Fifth Power Drive",      H(5, 100), drive=55, lowcut=90, midcut=4, midfreq=1500, mix=40),
+    P("Tritone Tension",        H(5, 50),  mix=40, feedback=0.25),               # halfway = tritone above
+    P("Parallel Fifths Blend",  H(5, 100), globalmix=60, mix=40, depth=2.5),
+
+    # 3rd up / 4th up (setting 7)
+    P("Major Third Up",         H(6, 0),   mix=35),
+    P("Fourth Up Sus",          H(6, 100), mix=35, rate=0.9),
+    P("Third Choir",            H(6, 0),   U(8, 12, 100, 50), mix=55),
+    P("Sweet Thirds Vintage",   H(6, 0),   highcut=6000, drive=15, rate=0.6, depth=3.5, mix=50),
+    P("Telephone Harmony",      H(6, 0),   lowcut=600, highcut=2500, drive=35, mix=55),
+    P("Sus Fourth Lead Stack",  H(6, 100), U(2, 8, 100, 35), drive=20, mix=40, rate=0.7),
+
+    # minor 3rd up / major 3rd up (setting 8)
+    P("Minor Third Up",         H(7, 0),   mix=35),
+    P("Blues Third Bend",       H(7, 50),  mix=40, drive=20),                    # halfway = the bluesy quarter-tone third
+    P("Major Third Bright",     H(7, 100), mix=35, rate=1),
+    P("Minor Third Pad",        H(7, 0),   U(6, 16, 90, 50), feedback=0.3, delay=20, mix=60, highcut=9000),
+    P("Neo-Soul Thirds",        H(7, 0),   midcut=5, midfreq=600, depth=3, rate=0.5, mix=45),
+
+    # 2nd up / 3rd up (setting 9)
+    P("Second Up Cluster",      H(8, 0),   mix=35),
+    P("Third Up Simple",        H(8, 100), mix=35),
+    P("Sus2 Shimmer",           H(8, 0),   U(4, 10, 80, 30), feedback=0.45, delay=24, depth=6, rate=0.2, mix=60),
+    P("Gospel Glide",           H(8, 50),  mix=40, rate=0.8),                    # halfway = minor 3rd up
+    P("Cluster Haze",           H(8, 0),   U(8, 30, 100, 60), mix=65, highcut=7000),
+]
+
+# ---------------------------------------------------------------------------------
+# 50 presets that use the whole plugin: each one engages at least four of the five
+# sections (Modulation, Tone, Harmony, Unison, Output).
+# ---------------------------------------------------------------------------------
+FULL = [
+    P("Lush Studio Chorus",     U(4, 8, 80, 30), rate=0.7, depth=4, delay=14, feedback=0.1, width=120, mix=50, drive=8, lowcut=80, highcut=14000),
+    P("80s Dimension",          U(2, 6, 100, 35), rate=0.5, depth=2.5, delay=9, width=180, mix=50, highcut=11000, lowcut=120),
+    P("Vintage BBD",            U(2, 4, 50, 20), rate=0.9, depth=3.5, delay=12, feedback=0.15, drive=30, highcut=7000, lowcut=60, mix=50),
+    P("Jet Flanger",            U(2, 3, 50, 20), rate=0.2, depth=2, delay=5, feedback=0.8, width=150, drive=20, mix=55, midcut=3, midfreq=1500),
+    P("Negative Flange",        U(2, 5, 50, 20), feedback=-0.75, delay=5, depth=2.5, rate=0.3, mix=50, highcut=12000, drive=15),
+    P("Vibrato Wobble",         U(3, 6, 40, 25), rate=5, depth=4, delay=6, mix=100, highcut=9000, drive=10),
+    P("Leslie Fast",            U(2, 8, 100, 30), rate=4.8, depth=2, width=180, drive=35, lowcut=100, highcut=9000, mix=60),
+    P("Leslie Slow",            U(2, 8, 100, 30), rate=0.8, depth=2.5, width=180, drive=35, lowcut=100, highcut=9000, mix=55),
+    P("Supersaw Stack",         H(0, 100), U(8, 25, 100, 70), rate=0.3, depth=2, mix=40, highcut=15000),
+    P("Hyper Detune",           U(8, 50, 100, 80), rate=0.2, depth=3, mix=40, lowcut=100),
+    P("Vocal Doubler",          U(2, 10, 70, 45), depth=1.5, rate=0.3, delay=18, mix=25, lowcut=150, highcut=12000),
+    P("Choir of Fifths",        H(5, 100), U(6, 16, 100, 50), rate=0.4, depth=5, feedback=0.2, mix=55, highcut=9000),
+    P("Octave Organ Rotary",    H(0, 0), U(2, 6, 70, 25), rate=4.5, depth=2, width=180, drive=30, lowcut=60, highcut=8000, mix=55),
+    P("Shoegaze Wall",          H(0, 100), U(8, 30, 100, 60), rate=0.25, depth=8, delay=25, feedback=0.5, mix=70, drive=45, highcut=7000, lowcut=120),
+    P("Dream Pop Shimmer",      H(3, 100), U(4, 12, 90, 40), feedback=0.35, delay=20, depth=6, rate=0.3, mix=60, highcut=10000),
+    P("Lo-Fi Tape Wobble",      U(2, 20, 70, 25), rate=1.5, depth=1, delay=8, mix=70, drive=40, lowcut=150, highcut=4500, midcut=3, globalmix=80),
+    P("AM Radio Ghost",         H(8, 0), U(2, 15, 70, 30), lowcut=700, highcut=3000, drive=50, mix=60, rate=2, depth=2),
+    P("Telephone Chorus",       U(2, 12, 70, 30), lowcut=900, highcut=3200, mix=50, drive=30, rate=1, depth=2),
+    P("Bass Safe Chorus",       U(2, 6, 60, 25), lowcut=250, highcut=9000, mix=45, rate=0.6, depth=3),
+    P("Bass Octave Thickener",  H(0, 0), U(2, 5, 30, 20), highcut=3000, mix=35, rate=0.4, depth=1.5),
+    P("Ambient Swell",          H(0, 100), U(6, 20, 90, 45), rate=0.1, depth=9, delay=28, feedback=0.6, width=180, mix=70, highcut=6000, lowcut=150, globalmix=85),
+    P("Frozen Lake",            H(1, 100), U(8, 15, 100, 50), rate=0.05, depth=10, delay=30, feedback=0.7, mix=75, highcut=5000, midcut=6, midfreq=1500),
+    P("Crystal Fifths",         H(5, 100), U(4, 10, 100, 35), rate=1.2, depth=2, delay=7, feedback=0.3, highcut=16000, lowcut=300, mix=50),
+    P("Gritty Harmony Lead",    H(4, 0), U(2, 8, 70, 25), drive=60, lowcut=120, midcut=5, midfreq=2500, highcut=8000, mix=40, rate=0.9, depth=2),
+    P("Neo Soul Keys",          H(7, 100), U(3, 7, 70, 30), rate=0.6, depth=3, width=140, mix=45, midcut=4, midfreq=700, highcut=10000),
+    P("Funk Clean Double",      U(2, 9, 100, 40), rate=1.1, depth=1.8, delay=7, mix=40, lowcut=180, highcut=12000),
+    P("Grunge Detune",          H(1, 0), U(4, 30, 70, 50), drive=70, lowcut=90, highcut=7500, mix=50, rate=0.4, depth=4),
+    P("Synthwave Pad",          H(0, 100), U(8, 20, 100, 55), rate=0.35, depth=5, width=180, feedback=0.25, mix=60, highcut=11000, drive=15),
+    P("Ensemble Strings",       U(6, 12, 100, 45), rate=1.4, depth=2.5, delay=10, width=160, mix=65, lowcut=120, highcut=9000, midcut=3, midfreq=1000),
+    P("Wide Stereo Spread",     U(8, 10, 100, 50), width=180, rate=0.5, depth=3, mix=50, lowcut=100),
+    P("Mono Compatible Thick",  U(4, 8, 20, 35), width=30, rate=0.7, depth=2, mix=40, highcut=14000),
+    P("Underwater",             H(2, 100), U(2, 18, 70, 30), rate=0.6, depth=7, delay=20, feedback=0.4, mix=70, highcut=1800, lowcut=60),
+    P("Space Station",          H(3, 75), U(4, 25, 90, 40), rate=3, depth=6, delay=26, feedback=-0.6, width=180, mix=65, drive=25, highcut=9000, midcut=6, midfreq=1200),
+    P("Metallic Comb",          U(2, 2, 50, 20), rate=0.1, depth=0.5, delay=5, feedback=0.85, mix=55, lowcut=200, drive=20),
+    P("Haunted Choir",          H(2, 0), U(8, 35, 100, 60), rate=0.2, depth=7, delay=24, feedback=0.45, mix=65, highcut=5000, lowcut=150),
+    P("Blues Bend Chorus",      H(7, 50), U(2, 6, 70, 20), rate=0.8, depth=3, mix=45, drive=30, midcut=3, midfreq=900),
+    P("Gospel Organ Swell",     H(5, 0), U(3, 6, 70, 25), rate=4, depth=2, width=180, mix=55, drive=25, highcut=8500),
+    P("Twelve String",          H(0, 100), U(2, 7, 60, 35), rate=0.9, depth=1.5, delay=8, mix=35, lowcut=120, highcut=15000),
+    P("Nashville Shimmer",      H(0, 100), U(2, 5, 70, 25), highcut=14000, lowcut=250, mix=40, rate=1, depth=2),
+    P("Chorus Fuzz",            U(2, 12, 70, 30), drive=85, lowcut=100, highcut=6500, mix=55, rate=0.7, depth=4, feedback=0.2),
+    P("Cinematic Low Brass",    H(0, 0), U(4, 10, 60, 40), drive=35, lowcut=40, highcut=4000, rate=0.3, depth=2, mix=40),
+    P("Celestial Sevenths",     H(3, 100), U(8, 14, 100, 50), feedback=0.55, delay=25, depth=7, rate=0.15, mix=70, highcut=8000, globalmix=85),
+    P("Detuned Piano",          U(3, 14, 70, 45), rate=0.5, depth=1, mix=30, highcut=12000),
+    P("Glassy Arps",            H(8, 100), U(2, 6, 100, 25), rate=2, depth=1.5, delay=6, mix=40, lowcut=300, highcut=16000),
+    P("Warm Pad Thickener",     U(6, 15, 70, 45), rate=0.25, depth=6, delay=18, feedback=0.2, width=160, mix=55, highcut=7000, drive=15, lowcut=80),
+    P("Subtle Glue",            U(2, 4, 70, 15), rate=0.4, depth=1.5, mix=25, drive=10, highcut=15000, globalmix=70),
+    P("Parallel Crush",         U(4, 20, 70, 40), drive=100, lowcut=200, highcut=5000, mix=80, rate=1, depth=3, globalmix=35),
+    P("Octave Halo",            H(0, 100), U(4, 10, 70, 35), feedback=0.7, delay=28, depth=5, rate=0.1, mix=65, highcut=9000, lowcut=300),
+    P("Chiptune Thirds",        H(6, 0), U(2, 3, 70, 20), drive=50, lowcut=400, highcut=6000, rate=5, depth=0.5, mix=50),
+    P("Everything At Once",     H(4, 100), U(8, 22, 100, 50), rate=0.6, depth=6, delay=20, feedback=0.4, width=180, mix=60, drive=40, lowcut=100, midcut=5, midfreq=1200, highcut=9000, globalmix=90),
+]
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LEVELS = os.path.join(HERE, "preset_levels.json")   # master trims written by level matching
+
+def all_presets():
+    return [("Harmony", n, v) for n, v in HARMONY] + [("Full", n, v) for n, v in FULL]
+
+def generate():
+    trims = json.load (open (LEVELS)) if os.path.exists (LEVELS) else {}
+    out = []
+    out.append ("#pragma once\n")
+    out.append ("// GENERATED by tools/presets.py - edit that file, not this one.\n")
+    out.append ("// 50 Harmony presets + 50 Full-plugin presets. Unlisted parameters use their defaults;")
+    out.append ("// the tuning reference is never touched by presets.\n")
+    out.append ("#include <vector>\n")
+    out.append ("struct PresetValue { const char* id; float value; };")
+    out.append ("struct FactoryPreset { const char* name; const char* category; std::vector<PresetValue> values; };\n")
+    out.append ("inline const std::vector<FactoryPreset>& factoryPresets()\n{")
+    out.append ("    static const std::vector<FactoryPreset> list {")
+    for cat, name, values in all_presets():
+        v = dict (values)
+        if name in trims:
+            v["master"] = trims[name]
+        items = ", ".join ('{ "%s", %sf }' % (k, repr (float (x))) for k, x in v.items())
+        out.append ('        { "%s", "%s", { %s } },' % (name, cat, items))
+    out.append ("    };")
+    out.append ("    return list;")
+    out.append ("}\n")
+    path = os.path.join (HERE, "..", "Source", "FactoryPresets.h")
+    open (path, "w").write ("\n".join (out))
+    print ("wrote %s (%d presets, %d level-matched)" % (os.path.relpath (path), len (all_presets()), len (trims)))
+
+if __name__ == "__main__":
+    generate()

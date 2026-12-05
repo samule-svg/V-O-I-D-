@@ -29,6 +29,20 @@ ChorusLookAndFeel::ChorusLookAndFeel()
     setColour (juce::TextEditor::outlineColourId, Palette::hairline);
     setColour (juce::TextEditor::focusedOutlineColourId, Palette::modulation.withAlpha (0.6f));
     setColour (juce::CaretComponent::caretColourId, Palette::textBright);
+    setColour (juce::ComboBox::backgroundColourId, Palette::panel);
+    setColour (juce::ComboBox::outlineColourId, juce::Colour (0xff2a2e37));
+    setColour (juce::ComboBox::textColourId, Palette::textBright);
+    setColour (juce::ComboBox::arrowColourId, Palette::textDim);
+    setColour (juce::ComboBox::focusedOutlineColourId, Palette::modulation.withAlpha (0.6f));
+    setColour (juce::PopupMenu::backgroundColourId, juce::Colour (0xff0b0c10));
+    setColour (juce::PopupMenu::textColourId, Palette::textBright);
+    setColour (juce::PopupMenu::headerTextColourId, Palette::textDim);
+    setColour (juce::PopupMenu::highlightedBackgroundColourId, Palette::modulation.withAlpha (0.25f));
+    setColour (juce::PopupMenu::highlightedTextColourId, Palette::textBright);
+    setColour (juce::TextButton::buttonColourId, Palette::panel);
+    setColour (juce::TextButton::buttonOnColourId, Palette::panel.brighter (0.2f));
+    setColour (juce::TextButton::textColourOffId, Palette::textDim);
+    setColour (juce::TextButton::textColourOnId, Palette::textBright);
 }
 
 void ChorusLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPos,
@@ -105,7 +119,7 @@ juce::Label* ChorusLookAndFeel::createSliderTextBox (juce::Slider& slider)
 // ---- Editor -------------------------------------------------------------------
 
 ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
-    : AudioProcessorEditor (&p), unisonOn ("Unison On", Palette::unison), chromaMap (p), harmonyPanel (p)
+    : AudioProcessorEditor (&p), unisonOn ("Unison On", Palette::unison), chromaMap (p), harmonyPanel (p), processorRef (p)
 {
     setLookAndFeel (&lookAndFeel);
 
@@ -154,11 +168,57 @@ ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
     addAndMakeVisible (unisonOn);
     unisonOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, "unison", unisonOn);
 
+    // Preset browser: Init, then the presets grouped by category
+    presetBox.setTextWhenNothingSelected ("Presets");
+    presetBox.addItem ("Init", 1);
+    juce::String lastCategory;
+    for (int i = 1; i < p.getNumPrograms(); ++i)
+    {
+        const auto category = p.getProgramCategory (i);
+        if (category != lastCategory)
+        {
+            presetBox.addSeparator();
+            presetBox.addSectionHeading (category == "Full" ? "FULL PLUGIN" : category.toUpperCase());
+            lastCategory = category;
+        }
+        presetBox.addItem (p.getProgramName (i), i + 1);
+    }
+    presetBox.setSelectedId (p.getCurrentProgram() + 1, juce::dontSendNotification);
+    presetBox.onChange = [this]
+    {
+        const int id = presetBox.getSelectedId();
+        if (id > 0 && id - 1 != processorRef.getCurrentProgram())
+            processorRef.setCurrentProgram (id - 1);
+    };
+    prevPreset.setTooltip ("Previous preset");
+    nextPreset.setTooltip ("Next preset");
+    prevPreset.onClick = [this] { stepPreset (-1); };
+    nextPreset.onClick = [this] { stepPreset (+1); };
+    addAndMakeVisible (presetBox);
+    addAndMakeVisible (prevPreset);
+    addAndMakeVisible (nextPreset);
+    startTimerHz (10);   // keeps the menu in step when the DAW changes preset
+
     setSize (1070, 870);
+}
+
+void ChorusAudioProcessorEditor::stepPreset (int delta)
+{
+    const int n = processorRef.getNumPrograms();
+    processorRef.setCurrentProgram ((processorRef.getCurrentProgram() + delta + n) % n);
+    presetBox.setSelectedId (processorRef.getCurrentProgram() + 1, juce::dontSendNotification);
+}
+
+void ChorusAudioProcessorEditor::timerCallback()
+{
+    const int id = processorRef.getCurrentProgram() + 1;
+    if (presetBox.getSelectedId() != id)
+        presetBox.setSelectedId (id, juce::dontSendNotification);
 }
 
 ChorusAudioProcessorEditor::~ChorusAudioProcessorEditor()
 {
+    stopTimer();
     setLookAndFeel (nullptr);
 }
 
@@ -191,7 +251,7 @@ void ChorusAudioProcessorEditor::paint (juce::Graphics& g)
 
     g.setColour (Palette::textDim);
     g.setFont (juce::FontOptions (12.0f));
-    g.drawText ("stereo chorus  |  v1.2", header, juce::Justification::centredRight);
+    g.drawText ("stereo chorus  |  v1.2", versionArea, juce::Justification::centredRight);
     g.setColour (Palette::hairline);
     g.fillRect (headerArea.withTop (headerArea.getBottom() - 1));
 
@@ -231,6 +291,16 @@ void ChorusAudioProcessorEditor::resized()
     auto area = getLocalBounds().reduced (14);
 
     headerArea = area.removeFromTop (logoDisplayHeight + 12);
+    {
+        // Preset row on the right of the header, version text above it
+        auto row = headerArea.withTrimmedBottom (6).removeFromRight (360).withSizeKeepingCentre (360, 30);
+        versionArea = row.withY (row.getY() - 24).withHeight (18);
+        nextPreset.setBounds (row.removeFromRight (30).reduced (8, 9));
+        row.removeFromRight (6);
+        prevPreset.setBounds (row.removeFromLeft (30).reduced (8, 9));
+        row.removeFromLeft (6);
+        presetBox.setBounds (row);
+    }
     area.removeFromTop (12);
 
     // Left column: Modulation, Tone, Unison. Right column: Harmony (two rows tall), Output.
