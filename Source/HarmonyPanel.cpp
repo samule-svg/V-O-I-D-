@@ -19,6 +19,24 @@ namespace
         g.fillPath (p);
     }
 
+    // A flat sign (like the pedal's "b3RD") at x, vertically centred on centreY, sized to
+    // sit with text of the given height. Uses the current colour; returns its width.
+    float drawFlat (juce::Graphics& g, float x, float centreY, float fontHeight)
+    {
+        const float w = fontHeight * 0.5f, stroke = fontHeight * 0.12f;
+        const float stemX = x + w * 0.18f;
+        const float top = centreY - fontHeight * 0.46f, bottom = centreY + fontHeight * 0.34f;
+
+        juce::Path flat;
+        flat.startNewSubPath (stemX, top);
+        flat.lineTo (stemX, bottom);
+        flat.cubicTo (stemX + w * 1.05f, bottom - fontHeight * 0.08f,      // bowl out to the right...
+                      stemX + w * 0.95f, centreY - fontHeight * 0.38f,
+                      stemX, centreY - fontHeight * 0.06f);                 // ...and back to the stem
+        g.strokePath (flat, juce::PathStrokeType (stroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        return w;
+    }
+
     void drawLed (juce::Graphics& g, juce::Point<float> centre, float radius, juce::Colour colour, bool glow)
     {
         if (glow)
@@ -161,13 +179,22 @@ void HarmonyPanel::drawRow (juce::Graphics& g, int index) const
     const float arrowH = r.getHeight() * 0.48f, arrowW = arrowH * 0.5f;
     g.setFont (juce::FontOptions (r.getHeight() * 0.56f, juce::Font::bold));
 
+    const float fontHeight = r.getHeight() * 0.56f;
     auto drawInterval = [&] (juce::Rectangle<float> box, int semis, const char* name, juce::Colour colour)
     {
         g.setColour (colour);
         drawArrow (g, juce::Rectangle<float> (arrowW, arrowH).withPosition (box.getX(), box.getCentreY() - arrowH * 0.5f), semis > 0);
-        // "b3RD" is shown with a real flat sign, like the pedal
-        const juce::String label = name[0] == 'b' ? juce::String::fromUTF8 ("\xe2\x99\xad") + (name + 1) : juce::String (name);
-        g.drawText (label, box.withTrimmedLeft (arrowW + 3.0f), juce::Justification::centredLeft);
+        auto textBox = box.withTrimmedLeft (arrowW + 3.0f);
+
+        // "b3RD": the flat sign is drawn as a shape, not a font character, so it shows
+        // on every system (many default fonts have no flat glyph and draw nothing)
+        if (name[0] == 'b')
+        {
+            const float w = drawFlat (g, textBox.getX(), textBox.getCentreY(), fontHeight);
+            textBox = textBox.withTrimmedLeft (w + 1.5f);
+            ++name;
+        }
+        g.drawText (name, textBox, juce::Justification::centredLeft);
     };
     drawInterval (content.withWidth (half), iv.heelSemitones, iv.heelName, accent.withAlpha (heelAlpha));
     drawInterval (content.withTrimmedLeft (half), iv.toeSemitones, iv.toeName, textBright.withAlpha (toeAlpha));
