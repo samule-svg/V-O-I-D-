@@ -156,6 +156,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChorusAudioProcessor::create
                        : t.retainCharacters ("0123456789.").getFloatValue();
               })));
 
+    // ---- Map (version 5): tuning reference used to name and colour notes --------
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "reference", 5 }, "Reference A4",
+        NormalisableRange<float> (ChromaAnalyzer::minReferenceHz, ChromaAnalyzer::maxReferenceHz, 0.1f), 440.0f,
+        Attr().withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " Hz"; })
+              .withValueFromStringFunction ([] (const String& t) { return t.retainCharacters ("0123456789.").getFloatValue(); })));
+
     return { p.begin(), p.end() };
 }
 

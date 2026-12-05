@@ -60,6 +60,14 @@ The bottom of the plugin window turns the sound into colour, live:
   brightness shows loudness, and every pitch is painted in its note's colour. Turn up Depth or Feedback and
   watch the chorus smear and shimmer the colours.
 
+- **Chromatic circle (right): tuning reference.** The 12 notes in chromatic order (C, C#, D … B),
+  in the same colours, glowing with what's playing. Drag the circle round to set A4 anywhere from
+  415 Hz to 466 Hz (one segment = one semitone; hold Shift for fine steps, scroll to nudge, double-click
+  for 440). The centre shows A4 in Hz and its offset in cents. A needle shows how sharp or flat the
+  strongest note is against the reference (green when within 5 cents): play an A and turn the circle
+  until the needle sits centred. The reference only changes how the map names and colours notes, not
+  the sound, and it's saved with your session.
+
 The map shows the plugin's output (after the chorus) and uses no audio-thread locks, so it can't cause dropouts.
 
 Works on mono tracks, stereo tracks, and mono-in/stereo-out (widens a mono source such as a guitar or vocal into stereo).

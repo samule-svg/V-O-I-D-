@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "ChorusEngine.h"
 #include "HarmonyEngine.h"
+#include "ChromaAnalyzer.h"
 
 class ChorusAudioProcessor : public juce::AudioProcessor
 {

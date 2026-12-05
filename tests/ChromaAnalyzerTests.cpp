@@ -211,6 +211,64 @@ static void testOutOfRangeLookups()
            "FFT size grows with sample rate");
 }
 
+
+static void testReferencePitch()
+{
+    std::puts ("the reference pitch (A4) moves every note name with it");
+    // Pure helpers
+    CHECK (ChromaAnalyzer::pitchClassOf (432.0f, 432.0f) == 9, "432 Hz is A when A4 = 432");
+    CHECK (std::abs (ChromaAnalyzer::centsFromNearestNote (432.0f, 440.0f) + 31.77f) < 0.05f,
+           "432 Hz is 31.8 cents flat of A440");
+    CHECK (std::abs (ChromaAnalyzer::centsFromNearestNote (445.0f, 440.0f) - 19.56f) < 0.05f,
+           "445 Hz is 19.6 cents sharp of A440");
+    CHECK (std::abs (ChromaAnalyzer::cFrequency (4) - 261.626f) < 0.01f, "C4 is 261.63 Hz at A440");
+    CHECK (std::abs (ChromaAnalyzer::cFrequency (4, 432.0f) - 256.87f) < 0.01f, "C4 is 256.87 Hz at A432");
+
+    // A tone 60 cents above A440 reads as A# at 440, but as A once A4 is set to that tone
+    const float tone = 440.0f * std::pow (2.0f, 0.6f / 12.0f);
+    CHECK (ChromaAnalyzer::pitchClassOf (tone, 440.0f) == 10, "+60 cents reads as A# at A440");
+    CHECK (ChromaAnalyzer::pitchClassOf (tone, tone) == 9, "and as A when A4 = that tone");
+
+    // Whole analyzer: a band tuned to A = 452 Hz (+47 cents), playing every note A2..C7.
+    // At 440 these sit right on note boundaries; with the reference set they are exact.
+    const double sr = 48000.0, ref = 452.0;
+    for (int midi = 45; midi <= 96; ++midi)
+    {
+        ChromaAnalyzer a;
+        a.setSampleRate (sr);
+        a.setReferenceHz ((float) ref);
+        const double f = ref * std::pow (2.0, (midi - 69) / 12.0);
+        feedTones (a, sr, { f }, 0.5f, a.getFftSize());
+        a.analyse();
+        CHECK (a.getDominantPitchClass() == midi % 12, "A=452: key " + std::to_string (midi) + " named "
+                                                       + ChromaAnalyzer::noteName (a.getDominantPitchClass()));
+        const float c = a.getDominantCents();
+        CHECK (std::isfinite (c) && std::abs (c) < 3.0f, "A=452: key " + std::to_string (midi)
+                                                          + " should read in tune, got " + std::to_string (c) + " cents");
+    }
+
+    // Reading how far off a note is: play 445 Hz against A440 -> about +19.6 cents
+    for (double f : { 445.0, 222.5, 890.0 })
+    {
+        ChromaAnalyzer a;
+        a.setSampleRate (sr);
+        feedTones (a, sr, { f }, 0.5f, a.getFftSize());
+        a.analyse();
+        const float c = a.getDominantCents();
+        CHECK (std::isfinite (c) && std::abs (c - 19.56f) < 1.5f,
+               std::to_string ((int) f) + " Hz should read +19.6 cents, got " + std::to_string (c));
+    }
+
+    // Limits and silence
+    ChromaAnalyzer a;
+    a.setReferenceHz (300.0f);
+    CHECK (a.getReferenceHz() == ChromaAnalyzer::minReferenceHz, "reference is clamped low");
+    a.setReferenceHz (900.0f);
+    CHECK (a.getReferenceHz() == ChromaAnalyzer::maxReferenceHz, "reference is clamped high");
+    a.analyse();
+    CHECK (std::isnan (a.getDominantCents()), "no cents reading in silence");
+}
+
 int main()
 {
     testPitchClassOf();
@@ -222,6 +280,7 @@ int main()
     testNoSmearing();
     testPeakColouring();
     testFadeOut();
+    testReferencePitch();
     testOutOfRangeLookups();
 
     std::printf ("\n%s (%d failure%s)\n", failures == 0 ? "ALL TESTS PASSED" : "TESTS FAILED",

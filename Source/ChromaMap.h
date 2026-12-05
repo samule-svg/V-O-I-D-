@@ -5,6 +5,10 @@
 
 // The chromesthesia map: shows the plugin's output as colour.
 //
+//  Right: a chromatic circle (C, C#, D ... B) that sets the tuning reference.
+//         Drag it round to move A4 between 415 and 466 Hz (one segment = one
+//         semitone; hold Shift for fine steps, scroll to nudge, double-click
+//         for 440). A needle shows how sharp or flat the strongest note is.
 //  Left:  a note wheel. Twelve segments, one per note, arranged around the
 //         circle of fifths. A segment glows brighter the louder that note is;
 //         the centre shows the strongest note.
@@ -19,6 +23,12 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
     static juce::Colour colourForNote (int pitchClass, float brightness, float saturation = 0.9f);
 
@@ -29,6 +39,11 @@ public:
 private:
     void timerCallback() override;
     void drawWheel (juce::Graphics&, juce::Rectangle<float> area) const;
+    void drawChromaticCircle (juce::Graphics&) const;
+    bool isOverChromaticCircle (juce::Point<float>) const;
+    float angleAt (juce::Point<float>) const;
+    void setReferenceFromCents (float cents, bool asCompleteGesture);
+    float referenceCents() const { return 1200.0f * std::log2 (referenceHz / 440.0f); }
     void drawSpectrogramFrame (juce::Graphics&) const;
     void addSpectrogramColumns (int count);
     float yForHz (float hz) const;
@@ -42,7 +57,13 @@ private:
     std::vector<float> scratch = std::vector<float> (8192, 0.0f);
     juce::Image spectrogram;
     std::vector<float> rowHz;
-    juce::Rectangle<int> wheelArea, spectroArea;
+    juce::Rectangle<int> wheelArea, spectroArea, chromaticArea;
+
+    // Tuning reference (A4), from the "reference" parameter
+    std::unique_ptr<juce::ParameterAttachment> referenceAttachment;
+    float referenceHz = 440.0f;
+    bool draggingCircle = false;
+    float lastDragAngle = 0.0f, dragCents = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChromaMap)
 };

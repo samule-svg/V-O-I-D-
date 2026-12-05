@@ -15,6 +15,7 @@
 #include <array>
 #include <cmath>
 #include <complex>
+#include <limits>
 #include <vector>
 
 class ChromaAnalyzer
@@ -65,15 +66,24 @@ public:
         work.resize ((size_t) fftSize);
         levelDb.assign ((size_t) numBins, floorDb);
 
-        // Which note each FFT bin belongs to (-1 = outside the note range)
-        binPitchClass.assign ((size_t) numBins, -1);
-        for (int k = 1; k < numBins; ++k)
-        {
-            const float hz = binToHz (k);
-            if (hz >= chromaMinHz && hz <= chromaMaxHz)
-                binPitchClass[(size_t) k] = pitchClassOf (hz);
-        }
+        buildNoteTable();
     }
+
+    // Tuning reference: the frequency of A4 (440 Hz standard). Every note name,
+    // colour and cents reading follows it.
+    static constexpr float minReferenceHz = 415.0f;
+    static constexpr float maxReferenceHz = 466.0f;
+
+    void setReferenceHz (float hz)
+    {
+        hz = std::clamp (hz, minReferenceHz, maxReferenceHz);
+        if (! (hz < referenceHz || hz > referenceHz))   // unchanged
+            return;
+        referenceHz = hz;
+        buildNoteTable();
+    }
+
+    float getReferenceHz() const { return referenceHz; }
 
     int getFftSize() const { return fftSize; }
 
@@ -176,11 +186,48 @@ public:
     // ---- Note helpers --------------------------------------------------------
 
     // Nearest note to a frequency: 0 = C, 1 = C# ... 9 = A ... 11 = B
-    static int pitchClassOf (float hz)
+    static int pitchClassOf (float hz, float referenceA4 = 440.0f)
     {
-        const double midi = 69.0 + 12.0 * std::log2 ((double) hz / 440.0);
+        const double midi = 69.0 + 12.0 * std::log2 ((double) hz / (double) referenceA4);
         const int nearest = (int) std::lround (midi);
         return ((nearest % 12) + 12) % 12;
+    }
+
+    // How far a frequency is from its nearest note, in cents (-50 .. +50)
+    static float centsFromNearestNote (float hz, float referenceA4 = 440.0f)
+    {
+        const double midi = 69.0 + 12.0 * std::log2 ((double) hz / (double) referenceA4);
+        return (float) ((midi - std::round (midi)) * 100.0);
+    }
+
+    // Frequency of C in a given octave (C4 = middle C) under a reference
+    static float cFrequency (int octave, float referenceA4 = 440.0f)
+    {
+        return referenceA4 * (float) std::pow (2.0, (double) (12 * (octave - 4) - 9) / 12.0);
+    }
+
+    // The note this analyzer would call 'hz', using its own reference
+    int noteOf (float hz) const { return pitchClassOf (hz, referenceHz); }
+
+    // How sharp (+) or flat (-) the strongest note is against the reference, in cents.
+    // Returns NaN when nothing clear is playing.
+    float getDominantCents() const
+    {
+        const int pc = getDominantPitchClass();
+        if (getChroma (pc) < 0.05f)
+            return std::numeric_limits<float>::quiet_NaN();
+
+        int best = -1;
+        for (int k = 1; k < numBins; ++k)
+            if (binPitchClass[(size_t) k] == pc && (best < 0 || levelDb[(size_t) k] > levelDb[(size_t) best]))
+                best = k;
+        if (best < 0 || levelDb[(size_t) best] < -70.0f)
+            return std::numeric_limits<float>::quiet_NaN();
+
+        const float peakHz = getPeakHzNear (binToHz (best));
+        if (pitchClassOf (peakHz, referenceHz) != pc)   // peak sits across a note boundary
+            return std::numeric_limits<float>::quiet_NaN();
+        return centsFromNearestNote (peakHz, referenceHz);
     }
 
     // Colour hue (0..1) of a note, arranged around the circle of fifths so
@@ -215,7 +262,20 @@ private:
         }
     }
 
+    void buildNoteTable()
+    {
+        // Which note each FFT bin belongs to (-1 = outside the note range)
+        binPitchClass.assign ((size_t) numBins, -1);
+        for (int k = 1; k < numBins; ++k)
+        {
+            const float hz = binToHz (k);
+            if (hz >= chromaMinHz && hz <= chromaMaxHz)
+                binPitchClass[(size_t) k] = pitchClassOf (hz, referenceHz);
+        }
+    }
+
     static constexpr double pi = 3.141592653589793;
+    float referenceHz = 440.0f;
 
     double sampleRate = 0.0;
     int fftOrder = minFftOrder, fftSize = 1 << minFftOrder, numBins = fftSize / 2;

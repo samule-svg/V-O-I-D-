@@ -197,7 +197,7 @@ void ChorusAudioProcessorEditor::paint (juce::Graphics& g)
     g.drawText ("CHROMESTHESIA MAP", mapHeaderArea, juce::Justification::centredLeft);
     g.setFont (juce::FontOptions (11.0f));
     g.setColour (Palette::textDim.withAlpha (0.7f));
-    g.drawText ("output notes as colour  |  circle of fifths", mapHeaderArea, juce::Justification::centredRight);
+    g.drawText ("circle of fifths  |  output notes as colour  |  chromatic circle: drag to set A4", mapHeaderArea, juce::Justification::centredRight);
 }
 
 void ChorusAudioProcessorEditor::resized()
