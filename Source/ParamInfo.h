@@ -8,6 +8,8 @@
 #include "HarmonyEngine.h"
 #include "UnisonEngine.h"
 #include "OutputStage.h"
+#include "PropagationEngine.h"
+#include "ShapiroEngine.h"
 
 #include <array>
 #include <cmath>
@@ -23,6 +25,8 @@ namespace ParamInfo
         unison, unisonvoices, unisondetune, unisonspread, unisonblend,
         globalmix, master,
         reference,
+        propagation, propdistance, propspeed, proptravel, proprate, propmix,
+        shapiro, shapiromass, shapiroimpact, shapirorate, shapirolens, shapiromix,
         count
     };
 
@@ -54,6 +58,18 @@ namespace ParamInfo
             { "globalmix",       0.0f,                         100.0f,                      100.0f },
             { "master",          OutputStage::minMasterDb,     OutputStage::maxMasterDb,      0.0f },
             { "reference",       415.0f,                       466.0f,                      440.0f },
+            { "propagation",     0.0f,                         1.0f,                          0.0f },
+            { "propdistance",    PropagationEngine::minDistanceM, PropagationEngine::maxDistanceM, 10.0f },
+            { "propspeed",       PropagationEngine::minSpeed,  PropagationEngine::maxSpeed,   PropagationEngine::airSpeed },
+            { "proptravel",      0.0f,                         PropagationEngine::maxTravelM, 20.0f },
+            { "proprate",        PropagationEngine::minRateHz, PropagationEngine::maxRateHz,  0.1f },
+            { "propmix",         0.0f,                         100.0f,                       50.0f },
+            { "shapiro",         0.0f,                         1.0f,                          0.0f },
+            { "shapiromass",     ShapiroEngine::minMassSolar,  ShapiroEngine::maxMassSolar, 500.0f },
+            { "shapiroimpact",   0.0f,                         ShapiroEngine::maxImpact,      0.5f },
+            { "shapirorate",     ShapiroEngine::minRateHz,     ShapiroEngine::maxRateHz,      0.2f },
+            { "shapirolens",     0.0f,                         100.0f,                       50.0f },
+            { "shapiromix",      0.0f,                         100.0f,                       50.0f },
         }};
         return s;
     }
@@ -123,6 +139,30 @@ namespace ParamInfo
         OutputStage::Params p;
         p.mix      = get (v, globalmix) * 0.01f;
         p.masterDb = get (v, master);
+        return p;
+    }
+
+    inline PropagationEngine::Params propagationParams (const Values& v)
+    {
+        PropagationEngine::Params p;
+        p.enabled   = get (v, propagation) >= 0.5f;
+        p.distanceM = get (v, propdistance);
+        p.speed     = get (v, propspeed);
+        p.travelM   = get (v, proptravel);
+        p.rateHz    = get (v, proprate);
+        p.mix       = get (v, propmix) * 0.01f;
+        return p;
+    }
+
+    inline ShapiroEngine::Params shapiroParams (const Values& v)
+    {
+        ShapiroEngine::Params p;
+        p.enabled   = get (v, shapiro) >= 0.5f;
+        p.massSolar = get (v, shapiromass);
+        p.impact    = get (v, shapiroimpact);
+        p.rateHz    = get (v, shapirorate);
+        p.lens      = get (v, shapirolens) * 0.01f;
+        p.mix       = get (v, shapiromix) * 0.01f;
         return p;
     }
 }

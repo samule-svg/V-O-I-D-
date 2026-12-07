@@ -61,19 +61,58 @@ A stereo chorus plugin with a live chromesthesia map (VST3, plus AU on Mac, plus
   (100 %): harmony, unison, chorus and tone together. The chorus's own Mix knob still sets the
   chorus balance inside that.
 
-Signal flow: input → Harmony → Unison → Chorus (Drive, Low/Mid/High Cut, chorus Mix) → global Mix → Master.
+**Propagation** (finite speed of sound: after the chorus)
+- Turns your sound into a source that travels past you, and you only hear it once its sound has had
+  time to reach you. **On** switch at the top right of the panel.
+- **Distance**: how close the source passes (1–100 m). A still source is heard exactly Distance ÷ Speed late
+  (34.3 m in air = 100 ms).
+- **Speed**: the speed of sound, 40–1500 m/s (343 = air, 1007 = helium, 1481 = water; you can type
+  `air`, `helium` or `water`). Slow speeds give long delays, big Doppler bends and a wide stereo image.
+- **Travel**: how far the source moves to either side as it passes (0 = still). **Rate**: how often it
+  passes (0.01–1 Hz).
+- **Mix**: blend between what went in and what you hear from the moving source.
+- The physics is the real thing, solved every sample: what you hear left the source when it was somewhere
+  else (the retarded time), so approaching sounds rise in pitch and receding ones fall, by exactly
+  f ÷ (1 + v/c) (the Doppler effect). Two listening points 2 m apart give true stereo: the nearer one
+  hears it first and louder. Level falls as 1/distance (full level at the closest point), and far sounds
+  lose their highs to air absorption.
+- The source never moves faster than half the speed of sound (no sonic booms), and the pitch never bends
+  more than an octave either way, so fast knob moves glide like tape instead of clicking.
+- The readout shows how late you are hearing the sound right now, and the Doppler shift in cents.
+
+**Shapiro Delay** (gravitational time delay: after Propagation)
+- The sound passes close to a heavy mass on its way to you, and the curved spacetime around it slows
+  it down: the Shapiro delay, the "fourth test" of general relativity. The mass drifts across the line
+  of sight, so the delay swells and shrinks, bending the pitch as it goes. **On** switch at the top right.
+- **Mass**: 10 to 5000 suns. One sun = 19.7 µs (4GM/c³), so 500 suns is a delay scale of ~10 ms.
+- **Impact**: how close the line of sight passes the mass, in Einstein radii (0 = dead centre). Closer
+  passes mean longer delays.
+- **Drift**: how fast the mass drifts across the line of sight (0.01–2 Hz).
+- **2nd Image**: near alignment, gravitational lensing splits the sound into two images. The second arrives
+  later and fainter, with the exact delay and brightness of a point-mass lens; this sets how loud it is.
+  On perfect alignment (an Einstein ring) both images are almost equally bright.
+- **Mix**: blend between what went in and the lensed sound. Each stereo channel looks from a slightly
+  different place (parallax), so the two sides bend differently.
+- The readout shows the delay of the first image right now and how much later the second one arrives.
+
+Signal flow: input → Harmony → Unison → Chorus (Drive, Low/Mid/High Cut, chorus Mix) → Propagation →
+Shapiro → global Mix → Master.
 
 ## Presets
-Pick a preset from the menu at the top right of the window (or your DAW's preset menu); the
+Pick one of the 130 presets from the menu at the top right of the window (or your DAW's preset menu); the
 arrows step through them. All presets are level-matched to the dry signal, so switching doesn't
 jump in volume, and none of them change the tuning reference you set on the map.
 
 - **Harmony (50)**: built around the Harmony panel. Every interval pair at heel and toe, plus
   musical in-between bends (the bluesy quarter-tone third, tritones, the minor 7th), each with
   chorus, tone and unison settings to suit.
-- **Full plugin (50)**: each uses at least four of the five sections. Studio choruses, vintage
+- **Full plugin (50)**: each uses at least four of the five original sections. Studio choruses, vintage
   BBD, flangers, rotary speakers, doublers, twelve-string, shoegaze walls, ambient pads, lo-fi
   and telephone effects, and more.
+- **Propagation (15)**: sirens and race cars passing by, stadium and canyon echoes, sonar underwater,
+  helium, a world where sound is slow, Doppler vibrato and more.
+- **Shapiro (15)**: from a gentle grazing pass of the Sun to black-hole flybys, Einstein rings, lensed
+  echoes, microlensing and pulsar-timing wobbles.
 - **Init**: every knob at its default.
 
 To change or add presets, edit `tools/presets.py`, then run:
@@ -144,7 +183,8 @@ The first run downloads JUCE, so it takes a few minutes.
 ### Install
 The built plugin will be in `build/Thesia_artefacts/Release/`.
 
-- **Windows:** copy `VST3/Thesia.vst3` to `C:\Program Files\Common Files\VST3\`
+- **Windows:** copy `VST3/Thesia.vst3` to `C:\Program Files\Common Files\VST3\` (the C++ runtime is
+  built in, so it loads in FL Studio and other DAWs without installing the Visual C++ Redistributable)
 - **Mac (VST3):** copy `VST3/Thesia.vst3` to `~/Library/Audio/Plug-Ins/VST3/`
 - **Mac (AU, for Logic/GarageBand):** copy `AU/Thesia.component` to `~/Library/Audio/Plug-Ins/Components/`
 
@@ -153,7 +193,19 @@ Then rescan plugins in your DAW. It shows up under the "MyPlugins" manufacturer.
 To try it without a DAW, run the standalone app in the `Standalone/` folder.
 
 ## Tests
-The chorus DSP (`Source/ChorusEngine.h`) and the note analysis behind the chromesthesia map
-(`Source/ChromaAnalyzer.h`) have unit tests in `tests/` that check timing accuracy,
-stability at max feedback, click-free knob moves, stereo width, and more. They run automatically on GitHub
-before every build. To run them yourself after building: `ctest --test-dir build -C Release`
+Every engine has unit tests in `tests/` that check timing accuracy, stability at max feedback,
+click-free knob moves, stereo width, and more. The Propagation and Shapiro tests check the physics against
+independent derivations (a separate retarded-time solver, the textbook lens equations), so a wrong delay
+or Doppler shift fails the build. They run automatically on GitHub before every build. To run them yourself
+after building: `ctest --test-dir build -C Release`
+
+The whole-plugin tests (`tests/PluginHostTests.cpp`) run the real plugin at every sample rate from 44.1 to
+192 kHz with block sizes from 1 to 8192 samples, on mono, stereo and mono-to-stereo tracks, through all 130
+presets, random automation of every parameter, save and recall (including projects saved by older
+versions), and the editor. Then they load the built `Thesia.vst3` the way a DAW does and check it again.
+GitHub runs them on Linux; to run them yourself:
+```
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DTHESIA_BUILD_HOST_TESTS=ON
+cmake --build build --config Release
+build/ThesiaHostTests_artefacts/Release/ThesiaHostTests build/Thesia_artefacts/Release/VST3/Thesia.vst3 editor.png
+```

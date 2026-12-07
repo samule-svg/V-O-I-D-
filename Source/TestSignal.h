@@ -46,7 +46,7 @@ namespace TestSignal
         return 10.0 * std::log10 (sum / (double) count + 1.0e-20);
     }
 
-    // The plugin's chain: Harmony -> Unison -> Chorus -> global Mix / Master
+    // The plugin's chain: Harmony -> Unison -> Chorus -> Propagation -> Shapiro -> global Mix / Master
     inline Stereo render (const ParamInfo::Values& v, const Stereo& input, double sr, int block = 512)
     {
         HarmonyEngine harmony; UnisonEngine unison; ChorusEngine chorus; OutputStage output;
@@ -54,6 +54,9 @@ namespace TestSignal
         unison.setParams (ParamInfo::unisonParams (v));   unison.prepare (sr, 2);
         chorus.setParams (ParamInfo::chorus (v));         chorus.prepare (sr, 2);
         output.setParams (ParamInfo::outputParams (v));   output.prepare (sr);
+        PropagationEngine propagation; ShapiroEngine shapiro;
+        propagation.setParams (ParamInfo::propagationParams (v)); propagation.prepare (sr, 2);
+        shapiro.setParams (ParamInfo::shapiroParams (v));         shapiro.prepare (sr, 2);
 
         Stereo out = input;
         for (size_t start = 0; start < out.l.size(); start += (size_t) block)
@@ -64,6 +67,8 @@ namespace TestSignal
             harmony.process (p, 2, n);
             unison.process (p, 2, n);
             chorus.process (p, 2, n);
+            propagation.process (p, 2, n);
+            shapiro.process (p, 2, n);
             output.process (p, d, 2, n);
         }
         return out;

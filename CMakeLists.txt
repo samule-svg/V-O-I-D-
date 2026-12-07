@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
-project(Thesia VERSION 1.2.0)
+
+# Windows: link the C++ runtime into the plugin, so it loads in FL Studio (or any DAW)
+# on any PC without the Visual C++ Redistributable being installed.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+project(Thesia VERSION 1.3.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -39,6 +44,8 @@ target_sources(Thesia PRIVATE
     Source/HarmonyEngine.h
     Source/UnisonEngine.h
     Source/OutputStage.h
+    Source/PropagationEngine.h
+    Source/ShapiroEngine.h
     Source/ParamInfo.h
     Source/FactoryPresets.h
     Source/HarmonyPanel.h
@@ -94,6 +101,41 @@ if(THESIA_BUILD_TESTS)
     add_executable(ChromaAnalyzerTests tests/ChromaAnalyzerTests.cpp)
     target_include_directories(ChromaAnalyzerTests PRIVATE Source)
     add_test(NAME ChromaAnalyzerTests COMMAND ChromaAnalyzerTests)
+
+    add_executable(PropagationEngineTests tests/PropagationEngineTests.cpp)
+    target_include_directories(PropagationEngineTests PRIVATE Source)
+    add_test(NAME PropagationEngineTests COMMAND PropagationEngineTests)
+
+    add_executable(ShapiroEngineTests tests/ShapiroEngineTests.cpp)
+    target_include_directories(ShapiroEngineTests PRIVATE Source)
+    add_test(NAME ShapiroEngineTests COMMAND ShapiroEngineTests)
+endif()
+
+# Whole-plugin tests (JUCE): every parameter, sample rate, block size and bus layout,
+# all presets, automation fuzz, save/recall, the editor, and the built VST3 loaded the
+# way a DAW loads it. The GitHub build runs it on Linux:
+#   cmake -B build -DTHESIA_BUILD_HOST_TESTS=ON && cmake --build build
+#   build/ThesiaHostTests_artefacts/Release/ThesiaHostTests build/Thesia_artefacts/Release/VST3/Thesia.vst3 editor.png
+option(THESIA_BUILD_HOST_TESTS "Build the whole-plugin and hosted-VST3 tests" OFF)
+if(THESIA_BUILD_HOST_TESTS)
+    juce_add_console_app(ThesiaHostTests PRODUCT_NAME "ThesiaHostTests")
+    target_sources(ThesiaHostTests PRIVATE
+        tests/PluginHostTests.cpp
+        Source/PluginProcessor.cpp
+        Source/PluginEditor.cpp
+        Source/ChromaMap.cpp
+        Source/HarmonyPanel.cpp)
+    target_include_directories(ThesiaHostTests PRIVATE Source)
+    target_compile_definitions(ThesiaHostTests PRIVATE
+        "JucePlugin_Name=\"Thesia\""
+        "JucePlugin_VersionString=\"${PROJECT_VERSION}\""
+        JUCE_PLUGINHOST_VST3=1
+        JUCE_MODAL_LOOPS_PERMITTED=1
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0)
+    target_link_libraries(ThesiaHostTests
+        PRIVATE ThesiaAssets juce::juce_audio_utils
+        PUBLIC  juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 endif()
 
 # Renders a screenshot of the plugin window (used by the GitHub build on macOS)
@@ -108,6 +150,7 @@ if(THESIA_BUILD_PREVIEW)
         Source/HarmonyPanel.cpp)
     target_compile_definitions(ThesiaPreview PRIVATE
         "JucePlugin_Name=\"Thesia\""
+        "JucePlugin_VersionString=\"${PROJECT_VERSION}\""
         JUCE_MODAL_LOOPS_PERMITTED=1
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0)

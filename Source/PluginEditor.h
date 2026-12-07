@@ -30,7 +30,9 @@ public:
     static constexpr int toneKnobs = 6;
     static constexpr int unisonKnobs = 4;
     static constexpr int outputKnobs = 2;
-    static constexpr int totalKnobs = modulationKnobs + toneKnobs + unisonKnobs + outputKnobs;
+    static constexpr int propagationKnobs = 5;
+    static constexpr int shapiroKnobs = 5;
+    static constexpr int totalKnobs = modulationKnobs + toneKnobs + unisonKnobs + outputKnobs + propagationKnobs + shapiroKnobs;
 
 private:
     using Attachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -44,12 +46,14 @@ private:
 
     ChorusLookAndFeel lookAndFeel;   // declared first so it outlives the knobs
     std::array<Knob, totalKnobs> knobs;
-    LedToggle unisonOn;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> unisonOnAttachment;
+    LedToggle unisonOn, propagationOn, shapiroOn;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> unisonOnAttachment, propagationOnAttachment, shapiroOnAttachment;
     ChromaMap chromaMap;
     HarmonyPanel harmonyPanel;
 
     juce::Rectangle<int> headerArea, modulationArea, toneArea, unisonArea, harmonyArea, outputArea, mapHeaderArea;
+    juce::Rectangle<int> propagationArea, shapiroArea, propagationReadoutArea, shapiroReadoutArea;
+    ChorusAudioProcessor::PhysicsReadout shownReadout;   // what the panels show right now
 
     // Preset browser (header, right): previous / menu / next
     void timerCallback() override;

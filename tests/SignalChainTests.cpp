@@ -1,10 +1,12 @@
 // The whole processing chain in the plugin's order: Harmony -> Unison -> Chorus ->
-// global Mix / Master. Mirrors PluginProcessor::processBlock without JUCE.
+// Propagation -> Shapiro -> global Mix / Master. Mirrors PluginProcessor::processBlock without JUCE.
 
 #include "ChorusEngine.h"
 #include "HarmonyEngine.h"
 #include "UnisonEngine.h"
 #include "OutputStage.h"
+#include "PropagationEngine.h"
+#include "ShapiroEngine.h"
 
 #include <algorithm>
 #include <cmath>
@@ -25,6 +27,8 @@ struct Chain
     HarmonyEngine harmony;
     UnisonEngine unison;
     ChorusEngine chorus;
+    PropagationEngine propagation;
+    ShapiroEngine shapiro;
     OutputStage output;
 
     void prepare (double sr, const OutputStage::Params& out)
@@ -32,8 +36,12 @@ struct Chain
         HarmonyEngine::Params h; h.enabled = true; h.interval = 5; h.pedal = 0.4f;
         UnisonEngine::Params u; u.enabled = true; u.voices = 6; u.detuneCents = 25.0f; u.spread = 1.0f; u.blend = 0.6f;
         ChorusEngine::Params c; c.feedback = 0.6f; c.drive = 0.8f; c.lowCutHz = 100.0f; c.midCutDb = 9.0f; c.highCutHz = 6000.0f;
+        PropagationEngine::Params pr; pr.enabled = true; pr.distanceM = 3.0f; pr.speed = 60.0f; pr.travelM = 40.0f; pr.rateHz = 0.7f; pr.mix = 0.8f;
+        ShapiroEngine::Params sh; sh.enabled = true; sh.massSolar = 4000.0f; sh.impact = 0.05f; sh.rateHz = 1.5f; sh.lens = 1.0f; sh.mix = 0.8f;
         harmony.setParams (h); unison.setParams (u); chorus.setParams (c); output.setParams (out);
+        propagation.setParams (pr); shapiro.setParams (sh);
         harmony.prepare (sr, 2); unison.prepare (sr, 2); chorus.prepare (sr, 2); output.prepare (sr);
+        propagation.prepare (sr, 2); shapiro.prepare (sr, 2);
     }
 
     void process (std::vector<float>& l, std::vector<float>& r, int block)
@@ -47,6 +55,8 @@ struct Chain
             harmony.process (p, 2, n);
             unison.process (p, 2, n);
             chorus.process (p, 2, n);
+            propagation.process (p, 2, n);
+            shapiro.process (p, 2, n);
             output.process (p, d, 2, n);
         }
     }

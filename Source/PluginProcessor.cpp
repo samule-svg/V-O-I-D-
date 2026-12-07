@@ -186,6 +186,80 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChorusAudioProcessor::create
               })
               .withValueFromStringFunction (number)));
 
+    // ---- Propagation (version 7): finite speed of sound, a moving source, Doppler ----
+    auto metres = [] (float v, int) { return v < 10.0f ? String (v, 1) + " m" : String (roundToInt (v)) + " m"; };
+    auto hertz = [] (float v, int) { return v < 0.1f ? String (v, 3) + " Hz" : String (v, 2) + " Hz"; };
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "propagation", 7 }, "Propagation", false));
+
+    NormalisableRange<float> distanceRange (PropagationEngine::minDistanceM, PropagationEngine::maxDistanceM, 0.1f);
+    distanceRange.setSkewForCentre (15.0f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "propdistance", 7 }, "Propagation Distance",
+        distanceRange, 10.0f, Attr().withStringFromValueFunction (metres).withValueFromStringFunction (number)));
+
+    NormalisableRange<float> speedRange (PropagationEngine::minSpeed, PropagationEngine::maxSpeed, 1.0f);
+    speedRange.setSkewForCentre (PropagationEngine::airSpeed);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "propspeed", 7 }, "Speed of Sound",
+        speedRange, PropagationEngine::airSpeed,
+        Attr().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " m/s"; })
+              .withValueFromStringFunction ([] (const String& t)
+              {
+                  const auto l = t.trim().toLowerCase();   // also accepts the names of a few media
+                  return l.startsWith ("air") ? PropagationEngine::airSpeed : l.startsWith ("helium") ? 1007.0f
+                       : l.startsWith ("water") ? 1481.0f : t.retainCharacters ("0123456789.").getFloatValue();
+              })));
+
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "proptravel", 7 }, "Propagation Travel",
+        NormalisableRange<float> (0.0f, PropagationEngine::maxTravelM, 0.1f), 20.0f,
+        Attr().withStringFromValueFunction ([metres] (float v, int i) { return v <= 0.0f ? String ("Still") : metres (v, i); })
+              .withValueFromStringFunction ([] (const String& t)
+              {
+                  return t.trim().toLowerCase().startsWith ("still") ? 0.0f : t.retainCharacters ("0123456789.").getFloatValue();
+              })));
+
+    NormalisableRange<float> propRateRange (PropagationEngine::minRateHz, PropagationEngine::maxRateHz, 0.001f);
+    propRateRange.setSkewForCentre (0.15f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "proprate", 7 }, "Propagation Rate",
+        propRateRange, 0.1f, Attr().withStringFromValueFunction (hertz).withValueFromStringFunction (number)));
+
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "propmix", 7 }, "Propagation Mix",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f,
+        Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
+
+    // ---- Shapiro (version 7): gravitational time delay and lensing --------------
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "shapiro", 7 }, "Shapiro", false));
+
+    NormalisableRange<float> massRange (ShapiroEngine::minMassSolar, ShapiroEngine::maxMassSolar, 1.0f);
+    massRange.setSkewForCentre (300.0f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "shapiromass", 7 }, "Shapiro Mass",
+        massRange, 500.0f,
+        Attr().withStringFromValueFunction ([] (float v, int)
+              {
+                  return v >= 1000.0f ? String (v / 1000.0f, 1) + "k suns" : String (roundToInt (v)) + " suns";
+              })
+              .withValueFromStringFunction ([] (const String& t)
+              {
+                  float v = t.retainCharacters ("0123456789.").getFloatValue();
+                  return t.toLowerCase().containsChar ('k') ? v * 1000.0f : v;
+              })));
+
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "shapiroimpact", 7 }, "Shapiro Impact",
+        NormalisableRange<float> (0.0f, ShapiroEngine::maxImpact, 0.01f), 0.5f,
+        Attr().withStringFromValueFunction ([] (float v, int) { return String (v, 2) + " rE"; })
+              .withValueFromStringFunction (number)));
+
+    NormalisableRange<float> driftRange (ShapiroEngine::minRateHz, ShapiroEngine::maxRateHz, 0.001f);
+    driftRange.setSkewForCentre (0.2f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "shapirorate", 7 }, "Shapiro Drift",
+        driftRange, 0.2f, Attr().withStringFromValueFunction (hertz).withValueFromStringFunction (number)));
+
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "shapirolens", 7 }, "Shapiro Second Image",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f,
+        Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
+
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "shapiromix", 7 }, "Shapiro Mix",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f,
+        Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
+
     return { p.begin(), p.end() };
 }
 
@@ -225,6 +299,10 @@ void ChorusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     harmony.prepare (sampleRate, getTotalNumOutputChannels());
     engine.setParams (readParams());
     engine.prepare (sampleRate, getTotalNumOutputChannels());
+    propagation.setParams (ParamInfo::propagationParams (currentValues()));
+    propagation.prepare (sampleRate, getTotalNumOutputChannels());
+    shapiro.setParams (ParamInfo::shapiroParams (currentValues()));
+    shapiro.prepare (sampleRate, getTotalNumOutputChannels());
     vizSampleRate.store (sampleRate);
 }
 
@@ -233,6 +311,8 @@ void ChorusAudioProcessor::reset()
     engine.reset();
     harmony.reset();
     unison.reset();
+    propagation.reset();
+    shapiro.reset();
 }
 
 void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -258,8 +338,15 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     unison.setParams (readUnisonParams());
     engine.setParams (readParams());
     output.setParams (readOutputParams());
+    {
+        const auto values = currentValues();
+        propagation.setParams (ParamInfo::propagationParams (values));
+        shapiro.setParams (ParamInfo::shapiroParams (values));
+    }
     if (snapPending.exchange (false))
     {
+        propagation.snapToTarget();
+        shapiro.snapToTarget();
         engine.snapToTarget();
         harmony.snapToTarget();
         unison.snapToTarget();
@@ -273,13 +360,33 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     for (int ch = 0; ch < chans; ++ch)
         dryCopy.copyFrom (ch, 0, buffer, ch, 0, numSamples);
 
-    // Harmony -> Unison -> Chorus -> global Mix and Master
+    // Harmony -> Unison -> Chorus -> Propagation -> Shapiro -> global Mix and Master
     harmony.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     unison.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     engine.process (buffer.getArrayOfWritePointers(), chans, numSamples);
+    propagation.process (buffer.getArrayOfWritePointers(), chans, numSamples);
+    shapiro.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     output.process (buffer.getArrayOfWritePointers(), dryCopy.getArrayOfReadPointers(), chans, numSamples);
 
     pushVisualiserSamples (buffer, juce::jmin (numOut, 2));
+
+    propDelayMs.store (propagation.getDelaySeconds() * 1000.0f);
+    const float ratio = propagation.getPlaybackRatio();
+    propPitchCents.store (ratio > 0.0f ? 1200.0f * std::log2 (ratio) : 0.0f);
+    shapDelayMs.store (shapiro.getDelaySeconds() * 1000.0f);
+    shapGapMs.store (shapiro.getImageGapSeconds() * 1000.0f);
+    shapMiss.store (shapiro.getMissDistance());
+}
+
+ChorusAudioProcessor::PhysicsReadout ChorusAudioProcessor::getPhysicsReadout() const
+{
+    PhysicsReadout r;
+    r.propagationDelayMs = propDelayMs.load();
+    r.propagationPitchCents = propPitchCents.load();
+    r.shapiroDelayMs = shapDelayMs.load();
+    r.shapiroGapMs = shapGapMs.load();
+    r.shapiroMiss = shapMiss.load();
+    return r;
 }
 
 void ChorusAudioProcessor::pushVisualiserSamples (const juce::AudioBuffer<float>& buffer, int numChannels)

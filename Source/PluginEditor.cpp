@@ -13,6 +13,8 @@ namespace Palette
     const juce::Colour tone        (0xffffb74d);   // amber
     const juce::Colour unison      (0xffb388ff);   // violet
     const juce::Colour output      (0xffcfd8dc);   // light grey
+    const juce::Colour propagation (0xff76e08a);   // green
+    const juce::Colour shapiro     (0xfff06292);   // pink
 }
 
 // ---- Look and feel ------------------------------------------------------------
@@ -119,12 +121,15 @@ juce::Label* ChorusLookAndFeel::createSliderTextBox (juce::Slider& slider)
 // ---- Editor -------------------------------------------------------------------
 
 ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
-    : AudioProcessorEditor (&p), unisonOn ("Unison On", Palette::unison), chromaMap (p), harmonyPanel (p), processorRef (p)
+    : AudioProcessorEditor (&p), unisonOn ("Unison On", Palette::unison),
+      propagationOn ("Propagation On", Palette::propagation), shapiroOn ("Shapiro On", Palette::shapiro),
+      chromaMap (p), harmonyPanel (p), processorRef (p)
 {
     setLookAndFeel (&lookAndFeel);
 
     struct Spec { const char* id; const char* name; juce::Colour accent; bool bipolar; };
     const auto mod = Palette::modulation, tone = Palette::tone, uni = Palette::unison, out = Palette::output;
+    const auto prop = Palette::propagation, shap = Palette::shapiro;
     const std::array<Spec, totalKnobs> specs {{
         { "rate", "Rate", mod, false },       { "depth", "Depth", mod, false },
         { "delay", "Delay", mod, false },     { "feedback", "Feedback", mod, true },
@@ -134,7 +139,13 @@ ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
         { "highcut", "High Cut", tone, false }, { "mix", "Mix", tone, false },
         { "unisonvoices", "Voices", uni, false }, { "unisondetune", "Detune", uni, false },
         { "unisonspread", "Spread", uni, false }, { "unisonblend", "Blend", uni, false },
-        { "master", "Master", out, false },   { "globalmix", "Mix", out, false }
+        { "master", "Master", out, false },   { "globalmix", "Mix", out, false },
+        { "propdistance", "Distance", prop, false }, { "propspeed", "Speed", prop, false },
+        { "proptravel", "Travel", prop, false },     { "proprate", "Rate", prop, false },
+        { "propmix", "Mix", prop, false },
+        { "shapiromass", "Mass", shap, false },      { "shapiroimpact", "Impact", shap, false },
+        { "shapirorate", "Drift", shap, false },     { "shapirolens", "2nd Image", shap, false },
+        { "shapiromix", "Mix", shap, false }
     }};
 
     for (size_t i = 0; i < knobs.size(); ++i)
@@ -167,6 +178,10 @@ ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
     addAndMakeVisible (harmonyPanel);
     addAndMakeVisible (unisonOn);
     unisonOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, "unison", unisonOn);
+    addAndMakeVisible (propagationOn);
+    propagationOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, "propagation", propagationOn);
+    addAndMakeVisible (shapiroOn);
+    shapiroOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, "shapiro", shapiroOn);
 
     // Preset browser: Init, then the presets grouped by category
     presetBox.setTextWhenNothingSelected ("Presets");
@@ -199,7 +214,7 @@ ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
     addAndMakeVisible (nextPreset);
     startTimerHz (10);   // keeps the menu in step when the DAW changes preset
 
-    setSize (1070, 870);
+    setSize (1070, 980);
 }
 
 void ChorusAudioProcessorEditor::stepPreset (int delta)
@@ -214,6 +229,16 @@ void ChorusAudioProcessorEditor::timerCallback()
     const int id = processorRef.getCurrentProgram() + 1;
     if (presetBox.getSelectedId() != id)
         presetBox.setSelectedId (id, juce::dontSendNotification);
+
+    // Live physics readouts (only repainted when the numbers shown actually change)
+    const auto r = processorRef.getPhysicsReadout();
+    auto changed = [] (float a, float b, float tolerance) { return std::abs (a - b) > tolerance; };
+    if (changed (r.propagationDelayMs, shownReadout.propagationDelayMs, 0.05f)
+        || changed (r.propagationPitchCents, shownReadout.propagationPitchCents, 0.5f))
+        repaint (propagationReadoutArea);
+    if (changed (r.shapiroDelayMs, shownReadout.shapiroDelayMs, 0.05f)
+        || changed (r.shapiroGapMs, shownReadout.shapiroGapMs, 0.05f))
+        repaint (shapiroReadoutArea);
 }
 
 ChorusAudioProcessorEditor::~ChorusAudioProcessorEditor()
@@ -251,7 +276,7 @@ void ChorusAudioProcessorEditor::paint (juce::Graphics& g)
 
     g.setColour (Palette::textDim);
     g.setFont (juce::FontOptions (12.0f));
-    g.drawText ("stereo chorus  |  v1.2", versionArea, juce::Justification::centredRight);
+    g.drawText ("stereo chorus  |  v" JucePlugin_VersionString, versionArea, juce::Justification::centredRight);
     g.setColour (Palette::hairline);
     g.fillRect (headerArea.withTop (headerArea.getBottom() - 1));
 
@@ -276,6 +301,28 @@ void ChorusAudioProcessorEditor::paint (juce::Graphics& g)
     section (unisonArea, "UNISON", Palette::unison);
     section (harmonyArea, "HARMONY", HarmonyPanel::accent);
     section (outputArea, "OUTPUT", Palette::output);
+    section (propagationArea, "PROPAGATION", Palette::propagation);
+    section (shapiroArea, "SHAPIRO DELAY", Palette::shapiro);
+
+    // Live readouts in the panel title rows: what the physics is doing right now
+    shownReadout = processorRef.getPhysicsReadout();
+    auto readout = [&g] (juce::Rectangle<int> area, const juce::String& text, bool on)
+    {
+        g.setColour (Palette::textDim.withAlpha (on ? 0.95f : 0.45f));
+        g.setFont (juce::FontOptions (11.0f));
+        g.drawText (text, area, juce::Justification::centredRight);
+    };
+    auto ms = [] (float v) { return v < 100.0f ? juce::String (v, 1) + " ms" : juce::String (juce::roundToInt (v)) + " ms"; };
+    {
+        const int cents = juce::roundToInt (shownReadout.propagationPitchCents);
+        readout (propagationReadoutArea,
+                 "heard " + ms (shownReadout.propagationDelayMs) + " late  |  Doppler "
+                     + (cents > 0 ? "+" : "") + juce::String (cents) + " cents",
+                 propagationOn.getToggleState());
+    }
+    readout (shapiroReadoutArea,
+             "delay " + ms (shownReadout.shapiroDelayMs) + "  |  2nd image +" + ms (shownReadout.shapiroGapMs),
+             shapiroOn.getToggleState());
 
     // Map caption
     g.setColour (Palette::textDim);
@@ -315,7 +362,30 @@ void ChorusAudioProcessorEditor::resized()
     toneArea = left.removeFromTop (138);
     left.removeFromTop (10);
     unisonArea = left;
+    area.removeFromTop (10);
+
+    // Physics row: Propagation and Shapiro side by side
+    {
+        auto row = area.removeFromTop (138);
+        propagationArea = row.removeFromLeft ((row.getWidth() - 10) / 2);
+        row.removeFromLeft (10);
+        shapiroArea = row;
+    }
     area.removeFromTop (12);
+
+    auto placeSwitch = [] (LedToggle& button, juce::Rectangle<int> panel)
+    {
+        button.setBounds (panel.getRight() - 14 - 76, panel.getY() + 3, 76, 20);
+    };
+    placeSwitch (propagationOn, propagationArea);
+    placeSwitch (shapiroOn, shapiroArea);
+    // Readouts sit in the title row, between the title and the On switch
+    auto readoutIn = [] (juce::Rectangle<int> panel)
+    {
+        return panel.withHeight (24).withTrimmedLeft (130).withTrimmedRight (14 + 76 + 10);
+    };
+    propagationReadoutArea = readoutIn (propagationArea);
+    shapiroReadoutArea = readoutIn (shapiroArea);
 
     unisonOn.setBounds (unisonArea.getRight() - 14 - 76, unisonArea.getY() + 3, 76, 20);
     harmonyPanel.setBounds (harmonyArea.reduced (14, 0).withTrimmedTop (28).withTrimmedBottom (10));
@@ -344,4 +414,25 @@ void ChorusAudioProcessorEditor::resized()
     layoutRow (toneArea, (size_t) modulationKnobs, toneKnobs);
     layoutRow (unisonArea, (size_t) (modulationKnobs + toneKnobs), unisonKnobs);
     layoutRow (outputArea, (size_t) (modulationKnobs + toneKnobs + unisonKnobs), outputKnobs);
+
+    // The physics panels are narrower, so their five knobs sit in slightly narrower
+    // columns (the knob itself stays the same size: it is limited by the row height)
+    auto layoutPanel = [this] (juce::Rectangle<int> panel, size_t first, int count)
+    {
+        auto row = panel.reduced (8, 0);
+        row.removeFromTop (24);
+        row.removeFromBottom (8);
+        const int width = row.getWidth() / count;
+        row = row.withSizeKeepingCentre (width * count, row.getHeight());
+        for (int i = 0; i < count; ++i)
+        {
+            auto cell = row.withX (row.getX() + i * width).withWidth (width);
+            auto& k = knobs[first + (size_t) i];
+            k.label.setBounds (cell.removeFromTop (16));
+            k.slider.setBounds (cell);
+        }
+    };
+    const size_t firstPhysics = (size_t) (modulationKnobs + toneKnobs + unisonKnobs + outputKnobs);
+    layoutPanel (propagationArea, firstPhysics, propagationKnobs);
+    layoutPanel (shapiroArea, firstPhysics + (size_t) propagationKnobs, shapiroKnobs);
 }

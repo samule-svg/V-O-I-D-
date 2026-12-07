@@ -112,6 +112,8 @@ int main (int argc, char* argv[])
     set ("harmonyinterval", 5.0f);
     set ("harmonypedal", 0.0f);
     set ("unison", 1.0f);            // Unison on with its defaults (4 voices, 12 cents)
+    set ("propagation", 1.0f);       // Propagation and Shapiro on with their defaults, so the
+    set ("shapiro", 1.0f);           // screenshot shows their live readouts
 
     processor.prepareToPlay (sampleRate, blockSize);
     std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());

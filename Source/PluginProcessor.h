@@ -6,6 +6,8 @@
 #include "ChromaAnalyzer.h"
 #include "UnisonEngine.h"
 #include "OutputStage.h"
+#include "PropagationEngine.h"
+#include "ShapiroEngine.h"
 #include "ParamInfo.h"
 #include "FactoryPresets.h"
 
@@ -29,7 +31,11 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return ChorusEngine::tailSeconds(); }
+    // Echoes can still arrive this long after the input stops (the longest Propagation and Shapiro delays)
+    double getTailLengthSeconds() const override
+    {
+        return ChorusEngine::tailSeconds() + PropagationEngine::maxDelaySeconds() + ShapiroEngine::maxDelaySeconds();
+    }
 
     // Factory presets: program 0 is "Init" (all defaults), then the 100 presets
     int getNumPrograms() override;
@@ -51,6 +57,14 @@ public:
     void discardVisualiserSamples();
     double getVisualiserSampleRate() const { return vizSampleRate.load(); }
 
+    // Live physics readouts for the Propagation and Shapiro panels (any thread)
+    struct PhysicsReadout
+    {
+        float propagationDelayMs = 0.0f, propagationPitchCents = 0.0f;
+        float shapiroDelayMs = 0.0f, shapiroGapMs = 0.0f, shapiroMiss = 0.0f;
+    };
+    PhysicsReadout getPhysicsReadout() const;
+
 private:
     ChorusEngine::Params readParams() const;
 
@@ -70,6 +84,10 @@ private:
 
     UnisonEngine::Params readUnisonParams() const;
     OutputStage::Params readOutputParams() const;
+
+    PropagationEngine propagation;   // after the chorus: the sound travels to you
+    ShapiroEngine shapiro;           // then passes a heavy mass on the way
+    std::atomic<float> propDelayMs { 0.0f }, propPitchCents { 0.0f }, shapDelayMs { 0.0f }, shapGapMs { 0.0f }, shapMiss { 0.0f };
 
     // Lock-free hand-off of output audio from the audio thread to the UI
     static constexpr int vizFifoSize = 1 << 16;
