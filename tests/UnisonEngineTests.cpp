@@ -238,6 +238,22 @@ int main()
     testNoClicks();
     testSafety();
 
+    std::puts ("lowering the voice count fades hard-panned voices out without a click");
+    {
+        UnisonEngine e; UnisonEngine::Params p; p.enabled = true; p.voices = 8; p.spread = 1.0f; p.blend = 1.0f; p.detuneCents = 0.0f;
+        e.setParams (p); e.prepare (48000.0, 2);
+        std::vector<float> l (96000), r (96000);
+        for (size_t i = 0; i < l.size(); ++i) l[i] = r[i] = 0.5f * (float) std::sin (0.02 * (double) i);
+        float* first[2] = { l.data(), r.data() };
+        e.process (first, 2, 48000);
+        p.voices = 2; e.setParams (p);
+        float* second[2] = { l.data() + 48000, r.data() + 48000 };
+        e.process (second, 2, 48000);
+        float worst = 0.0f;
+        for (size_t i = 48001; i < l.size(); ++i) worst = std::max ({ worst, std::abs (l[i] - l[i - 1]), std::abs (r[i] - r[i - 1]) });
+        CHECK (worst < 0.015f, "largest step " + std::to_string (worst) + " (the tone itself moves up to 0.01 per sample)");
+    }
+
     std::printf ("\n%s (%d failure%s)\n", failures == 0 ? "ALL TESTS PASSED" : "TESTS FAILED",
                  failures, failures == 1 ? "" : "s");
     return failures == 0 ? 0 : 1;

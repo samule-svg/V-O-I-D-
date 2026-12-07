@@ -118,6 +118,8 @@ namespace
         setParam (s, "proptravel", 100.0f); setParam (s, "proprate", 1.0f);   setParam (s, "propmix", 100.0f);
         setParam (s, "shapiro", 1.0f);  setParam (s, "shapiromass", 5000.0f);  setParam (s, "shapiroimpact", 0.0f);
         setParam (s, "shapirorate", 2.0f); setParam (s, "shapirolens", 100.0f); setParam (s, "shapiromix", 100.0f);
+        setParam (s, "thermo", 1.0f);   setParam (s, "thermotemp", 3000.0f);    setParam (s, "thermodamping", 0.05f);
+        setParam (s, "thermospring", 20.0f); setParam (s, "thermoparticles", 8.0f); setParam (s, "thermomix", 100.0f);
     }
 
     // ------------------------------------------------------------------
@@ -157,12 +159,15 @@ namespace
         // The new panels are off by default, so existing projects sound exactly as before
         check (p.apvts.getRawParameterValue ("propagation")->load() < 0.5f, "Propagation is off by default");
         check (p.apvts.getRawParameterValue ("shapiro")->load() < 0.5f, "Shapiro is off by default");
+        check (p.apvts.getRawParameterValue ("thermo")->load() < 0.5f, "Thermodynamics is off by default");
+        auto* temp = p.apvts.getParameter ("thermotemp");
+        check (temp->getText (temp->getValueForText ("27 C"), 64) == "300 K", "typing '27 C' sets 300 K");
 
         auto* speed = p.apvts.getParameter ("propspeed");
         check (speed->getText (speed->getValueForText ("water"), 64) == "1481 m/s", "typing 'water' sets 1481 m/s");
         auto* mass = p.apvts.getParameter ("shapiromass");
         check (mass->getText (mass->getValueForText ("1.5k"), 64) == "1.5k suns", "typing '1.5k' sets 1500 suns");
-        check (p.getNumPrograms() == 131, "Init + 130 presets");
+        check (p.getNumPrograms() == 146, "Init + 145 presets");
     }
 
     // ------------------------------------------------------------------
@@ -230,6 +235,21 @@ namespace
                    "Shapiro readout " + juce::String (p->getPhysicsReadout().shapiroDelayMs) + " ms, expected " + juce::String (expect));
         }
         {
+            // Thermodynamics: the particles settle at the bath temperature, and freeze at 0 K
+            auto p = makeProcessor (2, 2, sr, 512);
+            setParam (p->apvts, "thermo", 1.0f); setParam (p->apvts, "thermotemp", 600.0f);
+            setParam (p->apvts, "thermospring", 5.0f); setParam (p->apvts, "thermodamping", 1.0f); setParam (p->apvts, "thermoparticles", 8.0f);
+            p->prepareToPlay (sr, 512);
+            juce::Random rng (5);
+            double sum = 0.0; int count = 0;
+            run (*p, 2, sr, 512, 30.0, 30.0, rng, 0.2f, [&] (int blk) { if (blk > 400 && blk % 20 == 0) { sum += p->getPhysicsReadout().thermoParticleK; ++count; } });
+            const double mean = sum / juce::jmax (1, count);
+            check (std::abs (mean - 600.0) < 90.0, "particles settle near the 600 K bath (" + juce::String (mean) + " K)");
+            setParam (p->apvts, "thermotemp", 0.0f);
+            run (*p, 2, sr, 512, 10.0, 10.0, rng, 0.2f);
+            check (p->getPhysicsReadout().thermoParticleK < 5.0f, "and cool to rest at 0 K (" + juce::String (p->getPhysicsReadout().thermoParticleK) + " K)");
+        }
+        {
             // Both new panels on but at Mix 0 %: the plugin sounds exactly as without them
             constexpr int total = 256 * 200;   // a whole number of blocks
             juce::AudioBuffer<float> outs[2];
@@ -238,6 +258,7 @@ namespace
                 auto p = makeProcessor (2, 2, sr, 256);
                 setParam (p->apvts, "propagation", pass == 1 ? 1.0f : 0.0f); setParam (p->apvts, "propmix", 0.0f);
                 setParam (p->apvts, "shapiro", pass == 1 ? 1.0f : 0.0f);     setParam (p->apvts, "shapiromix", 0.0f);
+                setParam (p->apvts, "thermo", pass == 1 ? 1.0f : 0.0f);      setParam (p->apvts, "thermomix", 0.0f);
                 p->prepareToPlay (sr, 256);
                 juce::Random rng (4);
                 outs[pass].setSize (2, total);
@@ -263,7 +284,7 @@ namespace
     // ------------------------------------------------------------------
     void testPresets()
     {
-        section ("Init and all 130 presets");
+        section ("Init and all 145 presets");
         juce::Random rng (2);
         auto p = makeProcessor (2, 2, 48000.0, 512);
         std::set<juce::String> names;
@@ -375,7 +396,8 @@ namespace
             if (xml != nullptr)
             {
                 for (auto* id : { "propagation", "propdistance", "propspeed", "proptravel", "proprate", "propmix",
-                                  "shapiro", "shapiromass", "shapiroimpact", "shapirorate", "shapirolens", "shapiromix" })
+                                  "shapiro", "shapiromass", "shapiroimpact", "shapirorate", "shapirolens", "shapiromix",
+                                  "thermo", "thermotemp", "thermodamping", "thermospring", "thermoparticles", "thermomix" })
                     if (auto* child = xml->getChildByAttribute ("id", id))
                         xml->removeChildElement (child, true);
                 juce::MemoryBlock old;
@@ -383,7 +405,8 @@ namespace
                 ChorusAudioProcessor c;
                 c.setStateInformation (old.getData(), (int) old.getSize());
                 check (c.apvts.getRawParameterValue ("propagation")->load() < 0.5f
-                       && c.apvts.getRawParameterValue ("shapiro")->load() < 0.5f, "an older project opens with the new panels off");
+                       && c.apvts.getRawParameterValue ("shapiro")->load() < 0.5f
+                       && c.apvts.getRawParameterValue ("thermo")->load() < 0.5f, "an older project opens with the new panels off");
                 check (sameSetting (*a.apvts.getParameter ("rate"), *c.apvts.getParameter ("rate"))
                        && sameSetting (*a.apvts.getParameter ("unisonvoices"), *c.apvts.getParameter ("unisonvoices")),
                        "an older project keeps its own settings");
@@ -403,11 +426,32 @@ namespace
         auto p = makeProcessor (2, 2, 48000.0, 512);
         setParam (p->apvts, "propagation", 1.0f);
         setParam (p->apvts, "shapiro", 1.0f);
+        setParam (p->apvts, "thermo", 1.0f);
+        constexpr int W = ThesiaBody::designWidth, H = ThesiaBody::designHeight;
+        {
+            // Opens at a size that fits the screen, keeps its shape when resized, and remembers the size
+            auto* ed = dynamic_cast<ChorusAudioProcessorEditor*> (p->createEditor());
+            check (ed != nullptr, "editor created");
+            if (ed != nullptr)
+            {
+                std::cout << "  opens at " << ed->getWidth() << " x " << ed->getHeight() << " on this screen" << std::endl;
+                check (ed->isResizable(), "the window can be resized");
+                check (ed->getWidth() <= W && ed->getWidth() >= W / 2, "opens no bigger than full size, no smaller than half");
+                check (std::abs ((double) ed->getWidth() / ed->getHeight() - (double) W / H) < 0.01, "opens with the design's shape");
+                ed->setSize (W * 3 / 4, H * 3 / 4);
+                check (std::abs (ed->getBody().getTransform().mat00 - 0.75f) < 0.01f, "the contents scale with the window");
+                check (std::abs (p->getUiScale() - 0.75f) < 0.01f, "the chosen size is stored with the project");
+                delete ed;
+                std::unique_ptr<juce::AudioProcessorEditor> again (p->createEditor());
+                check (again->getWidth() == W * 3 / 4 || std::abs (again->getWidth() - W * 3 / 4) <= 1, "reopens at the chosen size ("
+                       + juce::String (again->getWidth()) + ")");
+            }
+        }
         for (int round = 0; round < 3; ++round)
         {
             std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
-            check (ed != nullptr, "editor created");
-            check (ed->getWidth() == 1070 && ed->getHeight() == 980, "editor size 1070 x 980 (got "
+            ed->setSize (W, H);
+            check (ed->getWidth() == W && ed->getHeight() == H, "full size " + juce::String (W) + " x " + juce::String (H) + " (got "
                    + juce::String (ed->getWidth()) + " x " + juce::String (ed->getHeight()) + ")");
 
             // Every knob and switch inside the window, none overlapping another
@@ -435,7 +479,7 @@ namespace
             check (overlaps == 0, "no controls overlap (" + juce::String (overlaps) + ")");
 
             // Presets while the window is open (the knobs must follow)
-            p->setCurrentProgram (101 + round * 14);
+            p->setCurrentProgram (101 + round * 22);
             juce::Random rng (8);
             run (*p, 2, 48000.0, 512, 1.0, 1.0, rng, 0.3f);
             for (int i = 0; i < 5; ++i)
@@ -477,16 +521,16 @@ namespace
         std::cout << "  " << inst->getParameters().size() << " parameters visible to the host" << std::endl;
         check (inst->getParameters().size() >= ParamInfo::count, "host sees every parameter");
         check (inst->getTailLengthSeconds() > PropagationEngine::maxDelaySeconds(), "reports the long echo tail");
-        check (inst->getNumPrograms() == 131, "host sees Init + 130 presets");
+        check (inst->getNumPrograms() == 146, "host sees Init + 145 presets");
 
         // Turn the new panels on through the host, like automation would
         int found = 0;
         for (auto* prm : inst->getParameters())
         {
             const auto name = prm->getName (64);
-            if (name == "Propagation" || name == "Shapiro") { prm->setValueNotifyingHost (1.0f); ++found; }
+            if (name == "Propagation" || name == "Shapiro" || name == "Thermodynamics") { prm->setValueNotifyingHost (1.0f); ++found; }
         }
-        check (found == 2, "host finds the Propagation and Shapiro switches by name");
+        check (found == 3, "host finds the Propagation, Shapiro and Thermodynamics switches by name");
 
         juce::Random rng (9);
         for (double sr : { 44100.0, 48000.0, 96000.0 })

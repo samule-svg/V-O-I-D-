@@ -1,5 +1,5 @@
 // The whole processing chain in the plugin's order: Harmony -> Unison -> Chorus ->
-// Propagation -> Shapiro -> global Mix / Master. Mirrors PluginProcessor::processBlock without JUCE.
+// Thermodynamics -> Propagation -> Shapiro -> global Mix / Master. Mirrors PluginProcessor::processBlock without JUCE.
 
 #include "ChorusEngine.h"
 #include "HarmonyEngine.h"
@@ -7,6 +7,7 @@
 #include "OutputStage.h"
 #include "PropagationEngine.h"
 #include "ShapiroEngine.h"
+#include "ThermoEngine.h"
 
 #include <algorithm>
 #include <cmath>
@@ -29,6 +30,7 @@ struct Chain
     ChorusEngine chorus;
     PropagationEngine propagation;
     ShapiroEngine shapiro;
+    ThermoEngine thermo;
     OutputStage output;
 
     void prepare (double sr, const OutputStage::Params& out)
@@ -39,9 +41,10 @@ struct Chain
         PropagationEngine::Params pr; pr.enabled = true; pr.distanceM = 3.0f; pr.speed = 60.0f; pr.travelM = 40.0f; pr.rateHz = 0.7f; pr.mix = 0.8f;
         ShapiroEngine::Params sh; sh.enabled = true; sh.massSolar = 4000.0f; sh.impact = 0.05f; sh.rateHz = 1.5f; sh.lens = 1.0f; sh.mix = 0.8f;
         harmony.setParams (h); unison.setParams (u); chorus.setParams (c); output.setParams (out);
-        propagation.setParams (pr); shapiro.setParams (sh);
+        ThermoEngine::Params th; th.enabled = true; th.temperatureK = 3000.0f; th.damping = 0.05f; th.springHz = 20.0f; th.particles = 8; th.mix = 0.8f;
+        propagation.setParams (pr); shapiro.setParams (sh); thermo.setParams (th);
         harmony.prepare (sr, 2); unison.prepare (sr, 2); chorus.prepare (sr, 2); output.prepare (sr);
-        propagation.prepare (sr, 2); shapiro.prepare (sr, 2);
+        propagation.prepare (sr, 2); shapiro.prepare (sr, 2); thermo.prepare (sr, 2);
     }
 
     void process (std::vector<float>& l, std::vector<float>& r, int block)
@@ -55,6 +58,7 @@ struct Chain
             harmony.process (p, 2, n);
             unison.process (p, 2, n);
             chorus.process (p, 2, n);
+            thermo.process (p, 2, n);
             propagation.process (p, 2, n);
             shapiro.process (p, 2, n);
             output.process (p, d, 2, n);

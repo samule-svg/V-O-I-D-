@@ -260,6 +260,45 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChorusAudioProcessor::create
         NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f,
         Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
 
+    // ---- Thermodynamics (version 8): Brownian motion in a heat bath -------------
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "thermo", 8 }, "Thermodynamics", false));
+
+    NormalisableRange<float> tempRange (0.0f, ThermoEngine::maxTemperatureK, 1.0f);
+    tempRange.setSkewForCentre (ThermoEngine::roomTemperatureK);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "thermotemp", 8 }, "Temperature",
+        tempRange, ThermoEngine::roomTemperatureK,
+        Attr().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " K"; })
+              .withValueFromStringFunction ([] (const String& t)
+              {
+                  // "300", "300 K", or Celsius: "27 C" / "27 \u00b0C"
+                  const auto l = t.trim().toLowerCase();
+                  const float v = l.retainCharacters ("0123456789.-").getFloatValue();
+                  return l.endsWithChar ('c') ? v + 273.15f : v;
+              })));
+
+    NormalisableRange<float> dampingRange (ThermoEngine::minDamping, ThermoEngine::maxDamping, 0.01f);
+    dampingRange.setSkewForCentre (0.7f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "thermodamping", 8 }, "Thermal Damping",
+        dampingRange, 0.3f,
+        Attr().withStringFromValueFunction ([] (float v, int) { return String (v, 2); })
+              .withValueFromStringFunction (number)));
+
+    NormalisableRange<float> springRange (ThermoEngine::minSpringHz, ThermoEngine::maxSpringHz, 0.01f);
+    springRange.setSkewForCentre (3.0f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "thermospring", 8 }, "Thermal Spring",
+        springRange, 2.0f,
+        Attr().withStringFromValueFunction ([] (float v, int) { return String (v, v < 10.0f ? 2 : 1) + " Hz"; })
+              .withValueFromStringFunction (number)));
+
+    p.push_back (std::make_unique<AudioParameterInt> (ParameterID { "thermoparticles", 8 }, "Particles",
+        ThermoEngine::minParticles, ThermoEngine::maxParticles, 4,
+        AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) { return String (v) + (v == 1 ? " particle" : " particles"); })
+                                     .withValueFromStringFunction ([] (const String& t) { return t.getIntValue(); })));
+
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "thermomix", 8 }, "Thermodynamics Mix",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f,
+        Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
+
     return { p.begin(), p.end() };
 }
 
@@ -303,6 +342,8 @@ void ChorusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     propagation.prepare (sampleRate, getTotalNumOutputChannels());
     shapiro.setParams (ParamInfo::shapiroParams (currentValues()));
     shapiro.prepare (sampleRate, getTotalNumOutputChannels());
+    thermo.setParams (ParamInfo::thermoParams (currentValues()));
+    thermo.prepare (sampleRate, getTotalNumOutputChannels());
     vizSampleRate.store (sampleRate);
 }
 
@@ -313,6 +354,7 @@ void ChorusAudioProcessor::reset()
     unison.reset();
     propagation.reset();
     shapiro.reset();
+    thermo.reset();
 }
 
 void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -342,11 +384,13 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         const auto values = currentValues();
         propagation.setParams (ParamInfo::propagationParams (values));
         shapiro.setParams (ParamInfo::shapiroParams (values));
+        thermo.setParams (ParamInfo::thermoParams (values));
     }
     if (snapPending.exchange (false))
     {
         propagation.snapToTarget();
         shapiro.snapToTarget();
+        thermo.snapToTarget();
         engine.snapToTarget();
         harmony.snapToTarget();
         unison.snapToTarget();
@@ -360,10 +404,11 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     for (int ch = 0; ch < chans; ++ch)
         dryCopy.copyFrom (ch, 0, buffer, ch, 0, numSamples);
 
-    // Harmony -> Unison -> Chorus -> Propagation -> Shapiro -> global Mix and Master
+    // Harmony -> Unison -> Chorus -> Thermodynamics -> Propagation -> Shapiro -> global Mix and Master
     harmony.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     unison.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     engine.process (buffer.getArrayOfWritePointers(), chans, numSamples);
+    thermo.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     propagation.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     shapiro.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     output.process (buffer.getArrayOfWritePointers(), dryCopy.getArrayOfReadPointers(), chans, numSamples);
@@ -376,6 +421,25 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     shapDelayMs.store (shapiro.getDelaySeconds() * 1000.0f);
     shapGapMs.store (shapiro.getImageGapSeconds() * 1000.0f);
     shapMiss.store (shapiro.getMissDistance());
+    thermoKelvin.store ((float) thermo.getKineticTemperature());
+    {
+        // Scaled for the view so the hottest bath (3000 K) fills about a third of a lane each way
+        // at any Spring setting: the typical swing is rmsSpeed / w0
+        const double w0 = 2.0 * 3.141592653589793 * (double) apvts.getRawParameterValue ("thermospring")->load();
+        const double viewScale = w0 / (3.0 * ThermoEngine::rmsSpeed (ThermoEngine::maxTemperatureK));
+        for (int k = 0; k < ThermoEngine::maxParticles; ++k)
+            particlePos[(size_t) k].store ((float) (thermo.getPosition (k) * viewScale));
+    }
+    particleCount.store (thermo.getActiveParticles());
+}
+
+std::array<float, ThermoEngine::maxParticles> ChorusAudioProcessor::getParticlePositions (int& activeCount) const
+{
+    std::array<float, ThermoEngine::maxParticles> out {};
+    for (size_t k = 0; k < out.size(); ++k)
+        out[k] = particlePos[k].load();
+    activeCount = particleCount.load();
+    return out;
 }
 
 ChorusAudioProcessor::PhysicsReadout ChorusAudioProcessor::getPhysicsReadout() const
@@ -386,6 +450,7 @@ ChorusAudioProcessor::PhysicsReadout ChorusAudioProcessor::getPhysicsReadout() c
     r.shapiroDelayMs = shapDelayMs.load();
     r.shapiroGapMs = shapGapMs.load();
     r.shapiroMiss = shapMiss.load();
+    r.thermoParticleK = thermoKelvin.load();
     return r;
 }
 

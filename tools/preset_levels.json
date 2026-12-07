@@ -128,5 +128,20 @@
   "Microlensing": 1.5,
   "Slow Transit": 4.0,
   "Pulsar Timing": 3.5,
-  "Quasar Mirage": 6.0
+  "Quasar Mirage": 6.0,
+  "Room Temperature": 4.0,
+  "Absolute Zero": 3.0,
+  "Liquid Nitrogen": 4.0,
+  "Ice Crystal": 5.0,
+  "Boiling Point": 5.5,
+  "Steam Engine": 4.5,
+  "Lava Flow": 3.0,
+  "Surface of Venus": 3.5,
+  "Viscous Honey": 3.0,
+  "Superfluid Shimmer": 6.0,
+  "Brownian Doubler": 3.5,
+  "Thermal Ensemble": 7.0,
+  "Heat Haze": 3.5,
+  "Kettle Whistle": 4.0,
+  "White Dwarf Glow": 3.5
 }

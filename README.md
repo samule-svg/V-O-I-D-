@@ -61,7 +61,26 @@ A stereo chorus plugin with a live chromesthesia map (VST3, plus AU on Mac, plus
   (100 %): harmony, unison, chorus and tone together. The chorus's own Mix knob still sets the
   chorus balance inside that.
 
-**Propagation** (finite speed of sound: after the chorus)
+**Thermodynamics** (Brownian motion: after the chorus)
+- Your sound is carried by up to 8 tiny particles sitting in a heat bath. Each one jiggles with real
+  thermal motion and moves a short delay as it does, so you hear a warm, organic pitch drift that never
+  repeats: a "thermal chorus", with the particles spread across the stereo field. **On** switch at the top right.
+- **Temperature**: 0–3000 K (you can also type Celsius, e.g. `27 C`). Hotter = more motion, growing with the
+  square root of the temperature: about 10 cents of drift at room temperature (300 K), 32 cents at 3000 K.
+  At 0 K (absolute zero) the particles freeze completely.
+- **Damping**: how thick the bath is. Below 1 the particles ring back and forth (a wobble); above 1 they creep
+  slowly, like moving through honey.
+- **Spring**: how tightly each particle is held in place (0.5–20 Hz): the speed of its wobble.
+- **Particles**: 1–8 particles, each with its own independent motion. **Mix**: blend with what went in.
+- The physics is the Langevin equation for Brownian motion. The random kicks and the friction come from the
+  same bath and balance exactly (the fluctuation-dissipation theorem), so the particles always settle at the
+  bath's temperature, whatever the Damping and Spring (equipartition). Turn the temperature down and they cool
+  gradually, following Newton's law of cooling; turn it up and they heat up.
+- The readout shows the bath temperature, the particles' own temperature (watch it chase the bath), the pitch
+  drift, and how fast real air molecules move at that temperature (about 500 m/s at room temperature). The view
+  on the right shows the particles moving, glowing in the colour a hot object has at that temperature.
+
+**Propagation** (finite speed of sound: after Thermodynamics)
 - Turns your sound into a source that travels past you, and you only hear it once its sound has had
   time to reach you. **On** switch at the top right of the panel.
 - **Distance**: how close the source passes (1–100 m). A still source is heard exactly Distance ÷ Speed late
@@ -95,11 +114,14 @@ A stereo chorus plugin with a live chromesthesia map (VST3, plus AU on Mac, plus
   different place (parallax), so the two sides bend differently.
 - The readout shows the delay of the first image right now and how much later the second one arrives.
 
-Signal flow: input → Harmony → Unison → Chorus (Drive, Low/Mid/High Cut, chorus Mix) → Propagation →
-Shapiro → global Mix → Master.
+Signal flow: input → Harmony → Unison → Chorus (Drive, Low/Mid/High Cut, chorus Mix) → Thermodynamics →
+Propagation → Shapiro → global Mix → Master.
+
+**Window size:** drag the bottom-right corner to make the window bigger or smaller (50 % to 150 %; it keeps
+its shape). It first opens at a size that fits your screen, and remembers the size you choose with the project.
 
 ## Presets
-Pick one of the 130 presets from the menu at the top right of the window (or your DAW's preset menu); the
+Pick one of the 145 presets from the menu at the top right of the window (or your DAW's preset menu); the
 arrows step through them. All presets are level-matched to the dry signal, so switching doesn't
 jump in volume, and none of them change the tuning reference you set on the map.
 
@@ -113,6 +135,8 @@ jump in volume, and none of them change the tuning reference you set on the map.
   helium, a world where sound is slow, Doppler vibrato and more.
 - **Shapiro (15)**: from a gentle grazing pass of the Sun to black-hole flybys, Einstein rings, lensed
   echoes, microlensing and pulsar-timing wobbles.
+- **Thermodynamics (15)**: absolute zero, liquid nitrogen, room temperature, boiling point, steam, lava,
+  the surface of Venus, viscous honey, superfluid shimmer, heat haze and more.
 - **Init**: every knob at its default.
 
 To change or add presets, edit `tools/presets.py`, then run:
@@ -149,13 +173,15 @@ The map shows the plugin's output (after the chorus) and uses no audio-thread lo
 Works on mono tracks, stereo tracks, and mono-in/stereo-out (widens a mono source such as a guitar or vocal into stereo).
 
 ## Download a ready-built plugin
-Every push to `main` builds the plugin on GitHub for Windows and Mac.
+Every push to `main` builds the plugin on GitHub for Windows and Mac and publishes it on the
+**Releases** page: https://github.com/samule-svg/V-O-I-D-/releases/latest
 
-1. Open the **Actions** tab of this repository and click the latest green **Build plugin** run.
-2. Under **Artifacts**, download `Thesia-Windows` or `Thesia-macOS`, then unzip it (and unzip the zip inside it).
-3. Copy the plugin to the folder listed under **Install** below.
+1. Download `Thesia-Windows.zip` or `Thesia-macOS.zip` (no GitHub account needed) and unzip it.
+2. Copy the plugin to the folder listed under **Install** below, replacing any older version.
 
-Pushing a tag like `v1.0.0` also creates a GitHub Release with both zips attached.
+The release is named after the version in `CMakeLists.txt` (`project(Thesia VERSION ...)`): bump it to
+publish a new release; otherwise each push replaces the downloads of the current one. Every build is also
+kept for 90 days under the **Actions** tab (latest green **Build plugin** run → Artifacts).
 
 **Mac note:** the plugin isn't code-signed, so macOS may block it. After copying it, run this in Terminal:
 ```
@@ -194,13 +220,13 @@ To try it without a DAW, run the standalone app in the `Standalone/` folder.
 
 ## Tests
 Every engine has unit tests in `tests/` that check timing accuracy, stability at max feedback,
-click-free knob moves, stereo width, and more. The Propagation and Shapiro tests check the physics against
-independent derivations (a separate retarded-time solver, the textbook lens equations), so a wrong delay
-or Doppler shift fails the build. They run automatically on GitHub before every build. To run them yourself
+click-free knob moves, stereo width, and more. The Propagation, Shapiro and Thermodynamics tests check the physics against
+independent derivations (a separate retarded-time solver, the textbook lens equations, equipartition and
+Newton's law of cooling), so a wrong delay, Doppler shift or temperature fails the build. They run automatically on GitHub before every build. To run them yourself
 after building: `ctest --test-dir build -C Release`
 
 The whole-plugin tests (`tests/PluginHostTests.cpp`) run the real plugin at every sample rate from 44.1 to
-192 kHz with block sizes from 1 to 8192 samples, on mono, stereo and mono-to-stereo tracks, through all 130
+192 kHz with block sizes from 1 to 8192 samples, on mono, stereo and mono-to-stereo tracks, through all 145
 presets, random automation of every parameter, save and recall (including projects saved by older
 versions), and the editor. Then they load the built `Thesia.vst3` the way a DAW does and check it again.
 GitHub runs them on Linux; to run them yourself:

@@ -1,4 +1,4 @@
-// Checks all 130 factory presets: valid, in range, distinct, actually using the
+// Checks all 145 factory presets: valid, in range, distinct, actually using the
 // sections they claim, stable, and level-matched to the dry signal. No JUCE needed.
 
 #include "ParamInfo.h"
@@ -35,8 +35,8 @@ int main()
     const auto& list = factoryPresets();
     const auto def = defaults();
 
-    std::puts ("there are 50 Harmony, 50 Full, 15 Propagation and 15 Shapiro presets with unique, short names");
-    int harmonyCount = 0, fullCount = 0, propagationCount = 0, shapiroCount = 0;
+    std::puts ("there are 50 Harmony, 50 Full, 15 Propagation, 15 Shapiro and 15 Thermodynamics presets with unique, short names");
+    int harmonyCount = 0, fullCount = 0, propagationCount = 0, shapiroCount = 0, thermoCount = 0;
     std::set<std::string> names;
     for (const auto& p : list)
     {
@@ -45,14 +45,17 @@ int main()
         fullCount += cat == "Full";
         propagationCount += cat == "Propagation";
         shapiroCount += cat == "Shapiro";
-        CHECK (cat == "Harmony" || cat == "Full" || cat == "Propagation" || cat == "Shapiro", std::string (p.name) + ": unknown category " + cat);
+        thermoCount += cat == "Thermodynamics";
+        CHECK (cat == "Harmony" || cat == "Full" || cat == "Propagation" || cat == "Shapiro" || cat == "Thermodynamics",
+               std::string (p.name) + ": unknown category " + cat);
         CHECK (names.insert (p.name).second, std::string ("duplicate name: ") + p.name);
         CHECK (std::string (p.name).size() <= 24, std::string (p.name) + ": name too long for the menu");
     }
-    CHECK (harmonyCount == 50 && fullCount == 50 && propagationCount == 15 && shapiroCount == 15,
+    CHECK (harmonyCount == 50 && fullCount == 50 && propagationCount == 15 && shapiroCount == 15 && thermoCount == 15,
            "counts: " + std::to_string (harmonyCount) + " harmony, " + std::to_string (fullCount) + " full, "
-           + std::to_string (propagationCount) + " propagation, " + std::to_string (shapiroCount) + " shapiro");
-    CHECK (list.size() == 130, "130 presets in all");
+           + std::to_string (propagationCount) + " propagation, " + std::to_string (shapiroCount) + " shapiro, "
+           + std::to_string (thermoCount) + " thermodynamics");
+    CHECK (list.size() == 145, "145 presets in all");
 
     std::puts ("every value names a real parameter and sits inside its range");
     for (const auto& p : list)
@@ -65,7 +68,8 @@ int main()
             const auto& s = specs()[(size_t) i];
             CHECK (pv.value >= s.min && pv.value <= s.max, where + " = " + std::to_string (pv.value) + " out of range");
             CHECK (i != reference, where + ": presets must not change the tuning reference");
-            if (i == harmony || i == unison || i == harmonyinterval || i == unisonvoices || i == propagation || i == shapiro)
+            if (i == harmony || i == unison || i == harmonyinterval || i == unisonvoices || i == propagation || i == shapiro
+                || i == thermo || i == thermoparticles)
                 CHECK (std::abs (pv.value - std::round (pv.value)) < 1.0e-6f, where + " must be a whole number");
         }
 
@@ -108,7 +112,7 @@ int main()
         CHECK (used >= 4, std::string (p.name) + " uses only " + std::to_string (used) + " sections");
     }
 
-    std::puts ("Propagation and Shapiro presets use their panel, with delays short enough to level-match");
+    std::puts ("Propagation, Shapiro and Thermodynamics presets use their panel, with delays short enough to level-match");
     for (const auto& p : list)
     {
         const std::string cat = p.category;
@@ -123,7 +127,16 @@ int main()
             CHECK (v[shapiro] >= 0.5f && v[shapiromix] > 0.0f, std::string (p.name) + ": shapiro is off or silent");
             CHECK (v[propagation] < 0.5f, std::string (p.name) + ": keep Propagation presets separate");
         }
-        if (cat != "Propagation" && cat != "Shapiro")
+        if (cat == "Thermodynamics")
+        {
+            CHECK (v[thermo] >= 0.5f && v[thermomix] > 0.0f, std::string (p.name) + ": thermodynamics is off or silent");
+            CHECK (v[propagation] < 0.5f && v[shapiro] < 0.5f, std::string (p.name) + ": keep the physics panels separate");
+        }
+        else
+        {
+            CHECK (v[thermo] < 0.5f, std::string (p.name) + ": only Thermodynamics presets use that panel");
+        }
+        if (cat != "Propagation" && cat != "Shapiro" && cat != "Thermodynamics")
             CHECK (v[propagation] < 0.5f && v[shapiro] < 0.5f, std::string (p.name) + ": older presets keep the new panels off");
 
         // The level is measured from 1 s on, so every delayed sound must arrive well before that

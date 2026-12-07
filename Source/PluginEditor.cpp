@@ -15,6 +15,7 @@ namespace Palette
     const juce::Colour output      (0xffcfd8dc);   // light grey
     const juce::Colour propagation (0xff76e08a);   // green
     const juce::Colour shapiro     (0xfff06292);   // pink
+    const juce::Colour thermo      (0xffff7a45);   // ember orange
 }
 
 // ---- Look and feel ------------------------------------------------------------
@@ -120,16 +121,17 @@ juce::Label* ChorusLookAndFeel::createSliderTextBox (juce::Slider& slider)
 
 // ---- Editor -------------------------------------------------------------------
 
-ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
-    : AudioProcessorEditor (&p), unisonOn ("Unison On", Palette::unison),
+ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
+    : unisonOn ("Unison On", Palette::unison),
       propagationOn ("Propagation On", Palette::propagation), shapiroOn ("Shapiro On", Palette::shapiro),
+      thermoOn ("Thermodynamics On", Palette::thermo), particleView (p),
       chromaMap (p), harmonyPanel (p), processorRef (p)
 {
     setLookAndFeel (&lookAndFeel);
 
     struct Spec { const char* id; const char* name; juce::Colour accent; bool bipolar; };
     const auto mod = Palette::modulation, tone = Palette::tone, uni = Palette::unison, out = Palette::output;
-    const auto prop = Palette::propagation, shap = Palette::shapiro;
+    const auto prop = Palette::propagation, shap = Palette::shapiro, heat = Palette::thermo;
     const std::array<Spec, totalKnobs> specs {{
         { "rate", "Rate", mod, false },       { "depth", "Depth", mod, false },
         { "delay", "Delay", mod, false },     { "feedback", "Feedback", mod, true },
@@ -145,7 +147,10 @@ ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
         { "propmix", "Mix", prop, false },
         { "shapiromass", "Mass", shap, false },      { "shapiroimpact", "Impact", shap, false },
         { "shapirorate", "Drift", shap, false },     { "shapirolens", "2nd Image", shap, false },
-        { "shapiromix", "Mix", shap, false }
+        { "shapiromix", "Mix", shap, false },
+        { "thermotemp", "Temperature", heat, false }, { "thermodamping", "Damping", heat, false },
+        { "thermospring", "Spring", heat, false },    { "thermoparticles", "Particles", heat, false },
+        { "thermomix", "Mix", heat, false }
     }};
 
     for (size_t i = 0; i < knobs.size(); ++i)
@@ -182,6 +187,9 @@ ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
     propagationOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, "propagation", propagationOn);
     addAndMakeVisible (shapiroOn);
     shapiroOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, "shapiro", shapiroOn);
+    addAndMakeVisible (thermoOn);
+    thermoOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, "thermo", thermoOn);
+    addAndMakeVisible (particleView);
 
     // Preset browser: Init, then the presets grouped by category
     presetBox.setTextWhenNothingSelected ("Presets");
@@ -214,17 +222,17 @@ ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
     addAndMakeVisible (nextPreset);
     startTimerHz (10);   // keeps the menu in step when the DAW changes preset
 
-    setSize (1070, 980);
+    setSize (designWidth, designHeight);
 }
 
-void ChorusAudioProcessorEditor::stepPreset (int delta)
+void ThesiaBody::stepPreset (int delta)
 {
     const int n = processorRef.getNumPrograms();
     processorRef.setCurrentProgram ((processorRef.getCurrentProgram() + delta + n) % n);
     presetBox.setSelectedId (processorRef.getCurrentProgram() + 1, juce::dontSendNotification);
 }
 
-void ChorusAudioProcessorEditor::timerCallback()
+void ThesiaBody::timerCallback()
 {
     const int id = processorRef.getCurrentProgram() + 1;
     if (presetBox.getSelectedId() != id)
@@ -239,15 +247,17 @@ void ChorusAudioProcessorEditor::timerCallback()
     if (changed (r.shapiroDelayMs, shownReadout.shapiroDelayMs, 0.05f)
         || changed (r.shapiroGapMs, shownReadout.shapiroGapMs, 0.05f))
         repaint (shapiroReadoutArea);
+    if (changed (r.thermoParticleK, shownReadout.thermoParticleK, 0.5f))
+        repaint (thermoReadoutArea);
 }
 
-ChorusAudioProcessorEditor::~ChorusAudioProcessorEditor()
+ThesiaBody::~ThesiaBody()
 {
     stopTimer();
     setLookAndFeel (nullptr);
 }
 
-void ChorusAudioProcessorEditor::paint (juce::Graphics& g)
+void ThesiaBody::paint (juce::Graphics& g)
 {
     g.fillAll (Palette::background);
 
@@ -303,6 +313,7 @@ void ChorusAudioProcessorEditor::paint (juce::Graphics& g)
     section (outputArea, "OUTPUT", Palette::output);
     section (propagationArea, "PROPAGATION", Palette::propagation);
     section (shapiroArea, "SHAPIRO DELAY", Palette::shapiro);
+    section (thermoArea, "THERMODYNAMICS", Palette::thermo);
 
     // Live readouts in the panel title rows: what the physics is doing right now
     shownReadout = processorRef.getPhysicsReadout();
@@ -323,6 +334,15 @@ void ChorusAudioProcessorEditor::paint (juce::Graphics& g)
     readout (shapiroReadoutArea,
              "delay " + ms (shownReadout.shapiroDelayMs) + "  |  2nd image +" + ms (shownReadout.shapiroGapMs),
              shapiroOn.getToggleState());
+    {
+        const float bath = processorRef.apvts.getRawParameterValue ("thermotemp")->load();
+        readout (thermoReadoutArea,
+                 "bath " + juce::String (juce::roundToInt (bath)) + " K  |  particles "
+                     + juce::String (juce::roundToInt (shownReadout.thermoParticleK)) + " K  |  drift "
+                     + juce::String (ThermoEngine::rmsCents (bath), 1) + " cents rms  |  air molecules "
+                     + juce::String (juce::roundToInt (ThermoEngine::airMoleculeSpeed (bath))) + " m/s",
+                 thermoOn.getToggleState());
+    }
 
     // Map caption
     g.setColour (Palette::textDim);
@@ -333,7 +353,7 @@ void ChorusAudioProcessorEditor::paint (juce::Graphics& g)
     g.drawText ("circle of fifths  |  output notes as colour  |  chromatic circle: drag to set A4", mapHeaderArea, juce::Justification::centredRight);
 }
 
-void ChorusAudioProcessorEditor::resized()
+void ThesiaBody::resized()
 {
     auto area = getLocalBounds().reduced (14);
 
@@ -371,6 +391,8 @@ void ChorusAudioProcessorEditor::resized()
         row.removeFromLeft (10);
         shapiroArea = row;
     }
+    area.removeFromTop (10);
+    thermoArea = area.removeFromTop (138);   // knobs on the left, the particle view on the right
     area.removeFromTop (12);
 
     auto placeSwitch = [] (LedToggle& button, juce::Rectangle<int> panel)
@@ -379,6 +401,7 @@ void ChorusAudioProcessorEditor::resized()
     };
     placeSwitch (propagationOn, propagationArea);
     placeSwitch (shapiroOn, shapiroArea);
+    placeSwitch (thermoOn, thermoArea);
     // Readouts sit in the title row, between the title and the On switch
     auto readoutIn = [] (juce::Rectangle<int> panel)
     {
@@ -386,6 +409,9 @@ void ChorusAudioProcessorEditor::resized()
     };
     propagationReadoutArea = readoutIn (propagationArea);
     shapiroReadoutArea = readoutIn (shapiroArea);
+    thermoReadoutArea = readoutIn (thermoArea);
+    particleView.setBounds (thermoArea.withTrimmedLeft (propagationArea.getWidth() + 10).withTrimmedRight (14)
+                                      .withTrimmedTop (28).withTrimmedBottom (10));
 
     unisonOn.setBounds (unisonArea.getRight() - 14 - 76, unisonArea.getY() + 3, 76, 20);
     harmonyPanel.setBounds (harmonyArea.reduced (14, 0).withTrimmedTop (28).withTrimmedBottom (10));
@@ -435,4 +461,119 @@ void ChorusAudioProcessorEditor::resized()
     const size_t firstPhysics = (size_t) (modulationKnobs + toneKnobs + unisonKnobs + outputKnobs);
     layoutPanel (propagationArea, firstPhysics, propagationKnobs);
     layoutPanel (shapiroArea, firstPhysics + (size_t) propagationKnobs, shapiroKnobs);
+    layoutPanel (thermoArea.withWidth (propagationArea.getWidth()), firstPhysics + (size_t) (propagationKnobs + shapiroKnobs), thermoKnobs);
+}
+
+// ---- Thermodynamics particle view --------------------------------------------
+
+ParticleView::ParticleView (ChorusAudioProcessor& p) : processor (p)
+{
+    startTimerHz (30);
+}
+
+juce::Colour ParticleView::blackbody (float kelvin)
+{
+    // Tanner Helland's fit to the CIE blackbody colours, faded towards black below ~800 K,
+    // where a body no longer glows visibly
+    const double t = juce::jlimit (1000.0, 40000.0, (double) juce::jmax (kelvin, 1000.0f)) / 100.0;
+    const double r = t <= 66.0 ? 255.0 : 329.698727446 * std::pow (t - 60.0, -0.1332047592);
+    const double g = t <= 66.0 ? 99.4708025861 * std::log (t) - 161.1195681661 : 288.1221695283 * std::pow (t - 60.0, -0.0755148492);
+    const double b = t >= 66.0 ? 255.0 : (t <= 19.0 ? 0.0 : 138.5177312231 * std::log (t - 10.0) - 305.0447927307);
+    auto c = juce::Colour ((juce::uint8) juce::jlimit (0.0, 255.0, r), (juce::uint8) juce::jlimit (0.0, 255.0, g),
+                           (juce::uint8) juce::jlimit (0.0, 255.0, b));
+    const float glow = juce::jlimit (0.0f, 1.0f, (kelvin - 200.0f) / 800.0f);   // cold particles are dim embers
+    return c.interpolatedWith (juce::Colour (0xff3a1a10), 1.0f - glow).withAlpha (1.0f);
+}
+
+void ParticleView::timerCallback()
+{
+    const auto pos = processor.getParticlePositions (active);
+    head = (head + 1) % trail;
+    for (size_t k = 0; k < pos.size(); ++k)
+        history[k][(size_t) head] = pos[k];
+    repaint();
+}
+
+void ParticleView::paint (juce::Graphics& g)
+{
+    const auto bounds = getLocalBounds().toFloat();
+    g.setColour (juce::Colour (0xff050607));
+    g.fillRoundedRectangle (bounds, 6.0f);
+    g.setColour (juce::Colour (0x14ffffff));
+    g.drawRoundedRectangle (bounds.reduced (0.5f), 6.0f, 1.0f);
+
+    const bool on = processor.apvts.getRawParameterValue ("thermo")->load() >= 0.5f;
+    const float bath = processor.apvts.getRawParameterValue ("thermotemp")->load();
+    const auto colour = blackbody (bath);
+    const int n = juce::jlimit (1, ThermoEngine::maxParticles, active);
+
+    auto inner = bounds.reduced (12.0f, 6.0f);
+    g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+    g.setColour (juce::Colour (0xff8a93a6).withAlpha (0.8f));
+    g.drawText ("BROWNIAN MOTION", inner.removeFromTop (12.0f), juce::Justification::centredLeft);
+
+    const float laneH = inner.getHeight() / (float) n;
+    for (int k = 0; k < n; ++k)
+    {
+        const auto lane = inner.withY (inner.getY() + laneH * (float) k).withHeight (laneH);
+        const float cy = lane.getCentreY();
+        // the trap: a faint line with a tick at its centre
+        g.setColour (juce::Colours::white.withAlpha (0.06f));
+        g.drawHorizontalLine (juce::roundToInt (cy), lane.getX(), lane.getRight());
+        g.fillRect (lane.getCentreX() - 0.5f, cy - 3.0f, 1.0f, 6.0f);
+
+        auto xAt = [&lane] (float p) { return lane.getCentreX() + juce::jlimit (-1.0f, 1.0f, p) * lane.getWidth() * 0.5f; };
+        // fading trail, newest brightest
+        for (int age = trail - 1; age >= 1; --age)
+        {
+            const float p = history[(size_t) k][(size_t) ((head - age + trail) % trail)];
+            const float alpha = (1.0f - (float) age / (float) trail) * (on ? 0.35f : 0.12f);
+            g.setColour (colour.withAlpha (alpha));
+            g.fillEllipse (juce::Rectangle<float> (3.0f, 3.0f).withCentre ({ xAt (p), cy }));
+        }
+        const float p = history[(size_t) k][(size_t) head];
+        const float r = juce::jmin (5.0f, laneH * 0.35f);
+        g.setColour (colour.withAlpha (on ? 0.25f : 0.08f));
+        g.fillEllipse (juce::Rectangle<float> (r * 4.0f, r * 4.0f).withCentre ({ xAt (p), cy }));   // glow
+        g.setColour (on ? colour : colour.withAlpha (0.35f));
+        g.fillEllipse (juce::Rectangle<float> (r * 2.0f, r * 2.0f).withCentre ({ xAt (p), cy }));
+    }
+}
+
+// ---- Window ---------------------------------------------------------------------
+
+float ChorusAudioProcessorEditor::defaultScale()
+{
+    if (auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+    {
+        const auto area = display->userArea;
+        const float fit = juce::jmin ((float) (area.getHeight() - 60) / (float) ThesiaBody::designHeight,
+                                      (float) (area.getWidth() - 40) / (float) ThesiaBody::designWidth);
+        return juce::jlimit (minScale, 1.0f, fit);
+    }
+    return 1.0f;
+}
+
+ChorusAudioProcessorEditor::ChorusAudioProcessorEditor (ChorusAudioProcessor& p)
+    : AudioProcessorEditor (&p), processorRef (p), body (p)
+{
+    addAndMakeVisible (body);   // added before the resize corner, so the corner stays on top
+
+    const float saved = p.getUiScale();
+    const float scale = saved >= minScale && saved <= maxScale ? saved : defaultScale();
+
+    setResizable (true, true);
+    setResizeLimits (juce::roundToInt ((float) ThesiaBody::designWidth * minScale), juce::roundToInt ((float) ThesiaBody::designHeight * minScale),
+                     juce::roundToInt ((float) ThesiaBody::designWidth * maxScale), juce::roundToInt ((float) ThesiaBody::designHeight * maxScale));
+    if (auto* c = getConstrainer())
+        c->setFixedAspectRatio ((double) ThesiaBody::designWidth / (double) ThesiaBody::designHeight);
+    setSize (juce::roundToInt ((float) ThesiaBody::designWidth * scale), juce::roundToInt ((float) ThesiaBody::designHeight * scale));
+}
+
+void ChorusAudioProcessorEditor::resized()
+{
+    const float scale = (float) getWidth() / (float) ThesiaBody::designWidth;
+    body.setTransform (juce::AffineTransform::scale (scale));
+    if (std::abs (scale - processorRef.getUiScale()) > 1.0e-3f)
+        processorRef.setUiScale (scale);
 }

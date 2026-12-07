@@ -21,7 +21,7 @@ jobs:
       - name: Build and run tests (with memory and undefined-behaviour checks)
         run: |
           for test in ChorusEngineTests ChromaAnalyzerTests HarmonyEngineTests UnisonEngineTests OutputStageTests \
-                      PropagationEngineTests ShapiroEngineTests SignalChainTests FactoryPresetTests; do
+                      PropagationEngineTests ShapiroEngineTests ThermoEngineTests SignalChainTests FactoryPresetTests; do
             g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Wconversion -Werror \
                 -fsanitize=address,undefined -fno-sanitize-recover=all \
                 -ISource tests/$test.cpp -o $test
@@ -149,3 +149,58 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: Thesia-${{ matrix.name }}.zip
+
+  # Every push to main publishes a Release page with the downloads (anyone can download them,
+  # no login needed, and they never expire). It is named after the VERSION in CMakeLists.txt:
+  # bump it for a new release; otherwise the current release's downloads are replaced.
+  # It doesn't wait for the Mac build to succeed (GitHub's Mac machines are sometimes all busy):
+  # it publishes what was built, and re-running the Mac build later adds its zip.
+  release:
+    name: Publish release
+    needs: [test, plugin-tests, build]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.test.result == 'success' && needs.plugin-tests.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v6
+
+      - name: Download the builds
+        uses: actions/download-artifact@v4
+        with:
+          pattern: Thesia-*
+          path: artifacts
+
+      - name: Read the version
+        id: version
+        run: |
+          v=$(sed -n 's/^project([^ ]* VERSION \([0-9.]*\)).*/\1/p' CMakeLists.txt)
+          echo "tag=v${v}" >> "$GITHUB_OUTPUT"
+          ls -la artifacts/*/ || true
+          if ! ls artifacts/*/Thesia-*.zip > /dev/null 2>&1; then
+            echo "::error::No builds to publish"
+            exit 1
+          fi
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Thesia ${{ steps.version.outputs.tag }}
+          make_latest: true
+          fail_on_unmatched_files: false
+          files: artifacts/*/Thesia-*.zip
+          body: |
+            **Thesia** by V/O/I/D: stereo chorus with Harmony, Unison, Thermodynamics, Propagation and
+            Shapiro Delay panels and a live chromesthesia map (VST3, plus AU and a standalone app on Mac).
+
+            **Windows (FL Studio and other DAWs):** download `Thesia-Windows.zip`, unzip it and copy `Thesia.vst3`
+            to `C:\Program Files\Common Files\VST3` (replace the old one). In FL Studio: Options > Manage plugins >
+            Find installed plugins. No Visual C++ Redistributable needed.
+
+            **Mac:** download `Thesia-macOS.zip`, unzip it and copy `Thesia.vst3` to `~/Library/Audio/Plug-Ins/VST3`
+            (and `Thesia.component` to `~/Library/Audio/Plug-Ins/Components` for Logic/GarageBand), then run once in Terminal:
+            `xattr -cr ~/Library/Audio/Plug-Ins/VST3/Thesia.vst3 ~/Library/Audio/Plug-Ins/Components/Thesia.component`
+            (If the Mac zip isn't here yet, GitHub's Mac build is still queued; it is added when it finishes.)
+
+            See the README for what every control does.

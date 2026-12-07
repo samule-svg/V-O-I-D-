@@ -7,6 +7,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "../Source/PluginProcessor.h"
+#include "../Source/PluginEditor.h"
 
 #include <cmath>
 #include <cstdio>
@@ -114,9 +115,12 @@ int main (int argc, char* argv[])
     set ("unison", 1.0f);            // Unison on with its defaults (4 voices, 12 cents)
     set ("propagation", 1.0f);       // Propagation and Shapiro on with their defaults, so the
     set ("shapiro", 1.0f);           // screenshot shows their live readouts
+    set ("thermo", 1.0f);            // and Thermodynamics, warm enough for the particles to glow
+    set ("thermotemp", 1500.0f);
 
     processor.prepareToPlay (sampleRate, blockSize);
     std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
+    editor->setSize (ThesiaBody::designWidth, ThesiaBody::designHeight);   // full size, whatever the screen
 
     // I - vi - IV - V in C: C major, A minor, F major, G major
     const std::vector<std::vector<int>> chords { { 60, 64, 67 }, { 57, 60, 64 }, { 53, 57, 60 }, { 55, 59, 62 } };

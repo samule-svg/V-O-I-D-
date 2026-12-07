@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 # on any PC without the Visual C++ Redistributable being installed.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(Thesia VERSION 1.3.0)
+project(Thesia VERSION 1.4.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -46,6 +46,7 @@ target_sources(Thesia PRIVATE
     Source/OutputStage.h
     Source/PropagationEngine.h
     Source/ShapiroEngine.h
+    Source/ThermoEngine.h
     Source/ParamInfo.h
     Source/FactoryPresets.h
     Source/HarmonyPanel.h
@@ -109,6 +110,10 @@ if(THESIA_BUILD_TESTS)
     add_executable(ShapiroEngineTests tests/ShapiroEngineTests.cpp)
     target_include_directories(ShapiroEngineTests PRIVATE Source)
     add_test(NAME ShapiroEngineTests COMMAND ShapiroEngineTests)
+
+    add_executable(ThermoEngineTests tests/ThermoEngineTests.cpp)
+    target_include_directories(ThermoEngineTests PRIVATE Source)
+    add_test(NAME ThermoEngineTests COMMAND ThermoEngineTests)
 endif()
 
 # Whole-plugin tests (JUCE): every parameter, sample rate, block size and bus layout,

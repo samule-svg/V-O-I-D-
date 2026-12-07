@@ -8,6 +8,7 @@
 #include "OutputStage.h"
 #include "PropagationEngine.h"
 #include "ShapiroEngine.h"
+#include "ThermoEngine.h"
 #include "ParamInfo.h"
 #include "FactoryPresets.h"
 
@@ -34,7 +35,8 @@ public:
     // Echoes can still arrive this long after the input stops (the longest Propagation and Shapiro delays)
     double getTailLengthSeconds() const override
     {
-        return ChorusEngine::tailSeconds() + PropagationEngine::maxDelaySeconds() + ShapiroEngine::maxDelaySeconds();
+        return ChorusEngine::tailSeconds() + ThermoEngine::maxDelaySeconds()
+             + PropagationEngine::maxDelaySeconds() + ShapiroEngine::maxDelaySeconds();
     }
 
     // Factory presets: program 0 is "Init" (all defaults), then the 100 presets
@@ -62,8 +64,17 @@ public:
     {
         float propagationDelayMs = 0.0f, propagationPitchCents = 0.0f;
         float shapiroDelayMs = 0.0f, shapiroGapMs = 0.0f, shapiroMiss = 0.0f;
+        float thermoParticleK = 0.0f;   // the particles' own (kinetic) temperature
     };
     PhysicsReadout getPhysicsReadout() const;
+
+    // The Thermodynamics view: each particle's position (about +-1 = three typical swings at 3000 K) and how many are active
+    std::array<float, ThermoEngine::maxParticles> getParticlePositions (int& activeCount) const;
+
+    // Window size chosen by the user, as a fraction of the full design size (0 = not set yet).
+    // Saved with the project. Message thread only.
+    float getUiScale() const { return (float) apvts.state.getProperty ("uiScale", 0.0f); }
+    void setUiScale (float scale) { apvts.state.setProperty ("uiScale", scale, nullptr); }
 
 private:
     ChorusEngine::Params readParams() const;
@@ -87,6 +98,10 @@ private:
 
     PropagationEngine propagation;   // after the chorus: the sound travels to you
     ShapiroEngine shapiro;           // then passes a heavy mass on the way
+    ThermoEngine thermo;             // after the chorus, before Propagation: Brownian motion
+    std::atomic<float> thermoKelvin { 0.0f };
+    std::array<std::atomic<float>, ThermoEngine::maxParticles> particlePos {};
+    std::atomic<int> particleCount { 0 };
     std::atomic<float> propDelayMs { 0.0f }, propPitchCents { 0.0f }, shapDelayMs { 0.0f }, shapGapMs { 0.0f }, shapMiss { 0.0f };
 
     // Lock-free hand-off of output audio from the audio thread to the UI

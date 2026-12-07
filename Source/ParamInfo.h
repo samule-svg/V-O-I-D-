@@ -10,6 +10,7 @@
 #include "OutputStage.h"
 #include "PropagationEngine.h"
 #include "ShapiroEngine.h"
+#include "ThermoEngine.h"
 
 #include <array>
 #include <cmath>
@@ -27,6 +28,7 @@ namespace ParamInfo
         reference,
         propagation, propdistance, propspeed, proptravel, proprate, propmix,
         shapiro, shapiromass, shapiroimpact, shapirorate, shapirolens, shapiromix,
+        thermo, thermotemp, thermodamping, thermospring, thermoparticles, thermomix,
         count
     };
 
@@ -70,6 +72,12 @@ namespace ParamInfo
             { "shapirorate",     ShapiroEngine::minRateHz,     ShapiroEngine::maxRateHz,      0.2f },
             { "shapirolens",     0.0f,                         100.0f,                       50.0f },
             { "shapiromix",      0.0f,                         100.0f,                       50.0f },
+            { "thermo",          0.0f,                         1.0f,                          0.0f },
+            { "thermotemp",      0.0f,                         ThermoEngine::maxTemperatureK, ThermoEngine::roomTemperatureK },
+            { "thermodamping",   ThermoEngine::minDamping,     ThermoEngine::maxDamping,      0.3f },
+            { "thermospring",    ThermoEngine::minSpringHz,    ThermoEngine::maxSpringHz,     2.0f },
+            { "thermoparticles", (float) ThermoEngine::minParticles, (float) ThermoEngine::maxParticles, 4.0f },
+            { "thermomix",       0.0f,                         100.0f,                       50.0f },
         }};
         return s;
     }
@@ -163,6 +171,18 @@ namespace ParamInfo
         p.rateHz    = get (v, shapirorate);
         p.lens      = get (v, shapirolens) * 0.01f;
         p.mix       = get (v, shapiromix) * 0.01f;
+        return p;
+    }
+
+    inline ThermoEngine::Params thermoParams (const Values& v)
+    {
+        ThermoEngine::Params p;
+        p.enabled      = get (v, thermo) >= 0.5f;
+        p.temperatureK = get (v, thermotemp);
+        p.damping      = get (v, thermodamping);
+        p.springHz     = get (v, thermospring);
+        p.particles    = (int) std::lround (get (v, thermoparticles));
+        p.mix          = get (v, thermomix) * 0.01f;
         return p;
     }
 }

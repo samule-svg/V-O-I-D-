@@ -121,8 +121,8 @@ public:
                 for (int v = 0; v < maxVoices; ++v)
                 {
                     const size_t sv = (size_t) v;
-                    if (gainMono[sv] <= 0.0f && targetMono[sv] <= 0.0f)
-                        continue;   // voice switched off and faded out
+                    if (gainL[sv] <= 0.0f && gainR[sv] <= 0.0f && gainMono[sv] <= 0.0f && targetMono[sv] <= 0.0f)
+                        continue;   // voice switched off and faded out on every output
 
                     const double p1 = phase[sv];
                     const double p2 = p1 + 0.5 - std::floor (p1 + 0.5);
