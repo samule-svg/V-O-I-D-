@@ -21,7 +21,8 @@ jobs:
       - name: Build and run tests (with memory and undefined-behaviour checks)
         run: |
           for test in ChorusEngineTests ChromaAnalyzerTests HarmonyEngineTests UnisonEngineTests OutputStageTests \
-                      PropagationEngineTests ShapiroEngineTests ThermoEngineTests SignalChainTests FactoryPresetTests; do
+                      PropagationEngineTests ShapiroEngineTests ThermoEngineTests PhononEngineTests QuantumEngineTests \
+                      SignalChainTests FactoryPresetTests; do
             g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Wconversion -Werror \
                 -fsanitize=address,undefined -fno-sanitize-recover=all \
                 -ISource tests/$test.cpp -o $test
@@ -66,7 +67,10 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: editor-snapshot-linux
-          path: editor.png
+          path: |
+            editor.png
+            editor-physics.png
+            editor-quantum.png
 
   build:
     needs: test
@@ -120,7 +124,10 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: ui-preview
-          path: ui-preview.png
+          path: |
+            ui-preview.png
+            ui-preview-physics.png
+            ui-preview-quantum.png
 
       - name: Package
         shell: bash

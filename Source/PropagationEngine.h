@@ -201,6 +201,18 @@ public:
     float getPlaybackRatio() const { return lastRatio; }
     double getReadDelaySamples (int ear) const { return readDelay[(size_t) std::clamp (ear, 0, 1)]; }
 
+    // For the panel's map: where the source is now, and where it was when it made the sound
+    // each ear is hearing right now (x along its path, metres), plus the current geometry
+    double getSourceX() const { return (double) current.travelM * std::sin (phase); }
+    double getHeardFromX (int ear) const
+    {
+        const double tauSeconds = readDelay[(size_t) std::clamp (ear, 0, 1)] / sr;
+        return (double) current.travelM * std::sin (phase - angularRate() * tauSeconds);
+    }
+    float getDistance() const { return current.distanceM; }
+    float getTravel() const { return current.travelM; }
+    float getSpeed() const { return current.speed; }
+
     // The fastest the source may travel, so it never goes faster than maxSourceMach x Speed
     static double effectiveRateHz (double rateHz, double travelM, double speed)
     {

@@ -9,6 +9,8 @@
 #include "PropagationEngine.h"
 #include "ShapiroEngine.h"
 #include "ThermoEngine.h"
+#include "PhononEngine.h"
+#include "QuantumEngine.h"
 #include "ParamInfo.h"
 #include "FactoryPresets.h"
 
@@ -35,7 +37,8 @@ public:
     // Echoes can still arrive this long after the input stops (the longest Propagation and Shapiro delays)
     double getTailLengthSeconds() const override
     {
-        return ChorusEngine::tailSeconds() + ThermoEngine::maxDelaySeconds()
+        // Phonons ring for up to 5 s (to 1/e), so allow 8 lifetimes for them to fall 70 dB
+        return ChorusEngine::tailSeconds() + ThermoEngine::maxDelaySeconds() + 8.0 * PhononEngine::maxLifetime + 0.1
              + PropagationEngine::maxDelaySeconds() + ShapiroEngine::maxDelaySeconds();
     }
 
@@ -68,6 +71,32 @@ public:
     };
     PhysicsReadout getPhysicsReadout() const;
 
+    // What the Propagation map and the Shapiro lens diagram draw (any thread)
+    struct PhysicsScene
+    {
+        float sourceX = 0.0f, heardFromL = 0.0f, heardFromR = 0.0f;   // metres along the source's path
+        float distance = 10.0f, travel = 20.0f, speed = 343.0f;
+        bool stereo = true;
+        float drift = 0.0f, impact = 0.5f;                            // Einstein radii
+    };
+    PhysicsScene getPhysicsScene() const;
+
+    // The Phonons view: how strongly each mode rings, and the crystal's current settings
+    struct PhononScene
+    {
+        std::array<float, PhononEngine::numModes> level {};
+        float topHz = 1200.0f, massRatio = 2.5f;
+    };
+    PhononScene getPhononScene() const;
+
+    // The Quantum Jumps view: the level the atom is in, its latest jump, how many jumps so far
+    struct QuantumScene
+    {
+        int level = 0, lastFrom = 0, lastTo = 0, jumps = 0, atom = QuantumEngine::hydrogen;
+        float pitchSemitones = 0.0f;
+    };
+    QuantumScene getQuantumScene() const;
+
     // The Thermodynamics view: each particle's position (about +-1 = three typical swings at 3000 K) and how many are active
     std::array<float, ThermoEngine::maxParticles> getParticlePositions (int& activeCount) const;
 
@@ -75,6 +104,10 @@ public:
     // Saved with the project. Message thread only.
     float getUiScale() const { return (float) apvts.state.getProperty ("uiScale", 0.0f); }
     void setUiScale (float scale) { apvts.state.setProperty ("uiScale", scale, nullptr); }
+
+    // Which page of the window is showing (0 = Sound, 1 = Physics), saved with the project
+    int getUiPage() const { return (int) apvts.state.getProperty ("uiPage", 0); }
+    void setUiPage (int pageIndex) { apvts.state.setProperty ("uiPage", pageIndex, nullptr); }
 
 private:
     ChorusEngine::Params readParams() const;
@@ -102,6 +135,14 @@ private:
     std::atomic<float> thermoKelvin { 0.0f };
     std::array<std::atomic<float>, ThermoEngine::maxParticles> particlePos {};
     std::atomic<int> particleCount { 0 };
+    std::atomic<float> sceneSourceX { 0.0f }, sceneHeardL { 0.0f }, sceneHeardR { 0.0f }, sceneDistance { 10.0f },
+                       sceneTravel { 20.0f }, sceneSpeed { 343.0f }, sceneDrift { 0.0f }, sceneImpact { 0.5f };
+    std::atomic<bool> sceneStereo { true };
+    PhononEngine phonons;            // after Thermodynamics: the crystal rings
+    QuantumEngine quantum;           // then the quantum jumps in pitch
+    std::array<std::atomic<float>, PhononEngine::numModes> phononLevel {};
+    std::atomic<float> phononTop { 1200.0f }, phononRatio { 2.5f }, quantumPitch { 0.0f };
+    std::atomic<int> quantumLevel { 0 }, quantumFrom { 0 }, quantumTo { 0 }, quantumJumps { 0 }, quantumAtom { 1 };
     std::atomic<float> propDelayMs { 0.0f }, propPitchCents { 0.0f }, shapDelayMs { 0.0f }, shapGapMs { 0.0f }, shapMiss { 0.0f };
 
     // Lock-free hand-off of output audio from the audio thread to the UI

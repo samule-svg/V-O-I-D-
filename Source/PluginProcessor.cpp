@@ -299,6 +299,71 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChorusAudioProcessor::create
         NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f,
         Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
 
+    // ---- Phonons (version 9): the crystal's quantised vibrations --------------------
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "phonon", 9 }, "Phonons", false));
+
+    NormalisableRange<float> phononTopRange (PhononEngine::minTopHz, PhononEngine::maxTopHz, 1.0f);
+    phononTopRange.setSkewForCentre (1200.0f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "phonontop", 9 }, "Phonon Frequency",
+        phononTopRange, 1200.0f, Attr().withStringFromValueFunction ([hz] (float v, int) { return hz (v); })
+                                      .withValueFromStringFunction (parse (1200.0f))));
+
+    NormalisableRange<float> ratioRange (PhononEngine::minMassRatio, PhononEngine::maxMassRatio, 0.01f);
+    ratioRange.setSkewForCentre (2.5f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "phononratio", 9 }, "Phonon Mass Ratio",
+        ratioRange, 2.5f, Attr().withStringFromValueFunction ([] (float v, int) { return String (v, 2) + " : 1"; })
+                                .withValueFromStringFunction (number)));
+
+    NormalisableRange<float> phononTempRange (PhononEngine::minTemperatureK, PhononEngine::maxTemperatureK, 1.0f);
+    phononTempRange.setSkewForCentre (150.0f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "phonontemp", 9 }, "Phonon Temperature",
+        phononTempRange, 300.0f,
+        Attr().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " K"; })
+              .withValueFromStringFunction ([] (const String& t)
+              {
+                  const auto l = t.trim().toLowerCase();
+                  const float v = l.retainCharacters ("0123456789.-").getFloatValue();
+                  return l.endsWithChar ('c') ? v + 273.15f : v;
+              })));
+
+    NormalisableRange<float> lifeRange (PhononEngine::minLifetime, PhononEngine::maxLifetime, 0.001f);
+    lifeRange.setSkewForCentre (0.6f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "phononlife", 9 }, "Phonon Lifetime",
+        lifeRange, 0.6f, Attr().withStringFromValueFunction ([] (float v, int) { return v < 1.0f ? String (roundToInt (v * 1000.0f)) + " ms" : String (v, 2) + " s"; })
+                               .withValueFromStringFunction ([] (const String& t)
+                               {
+                                   const auto l = t.trim().toLowerCase();
+                                   const float v = l.retainCharacters ("0123456789.").getFloatValue();
+                                   return l.contains ("ms") ? v * 0.001f : v;
+                               })));
+
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "phononmix", 9 }, "Phonons Mix",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 35.0f,
+        Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
+
+    // ---- Quantum Jumps (version 9): the pitch leaps between energy levels ------------
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "quantum", 9 }, "Quantum Jumps", false));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "quantumatom", 9 }, "Atom",
+        StringArray { "Oscillator", "Hydrogen", "Box" }, QuantumEngine::hydrogen));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "quantumstep", 9 }, "Quantum Step",
+        NormalisableRange<float> (0.0f, QuantumEngine::maxStepSemitones, 0.01f), 7.0f,
+        Attr().withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " st"; })
+              .withValueFromStringFunction (number)));
+    NormalisableRange<float> jumpRateRange (QuantumEngine::minRateHz, QuantumEngine::maxRateHz, 0.001f);
+    jumpRateRange.setSkewForCentre (1.5f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "quantumrate", 9 }, "Quantum Rate",
+        jumpRateRange, 1.5f, Attr().withStringFromValueFunction ([] (float v, int) { return String (v, v < 1.0f ? 2 : 1) + " /s"; })
+                                   .withValueFromStringFunction (number)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "quantumpump", 9 }, "Quantum Pump",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f,
+        Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "quantumphoton", 9 }, "Photon",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 30.0f,
+        Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "quantummix", 9 }, "Quantum Mix",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f,
+        Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
+
     return { p.begin(), p.end() };
 }
 
@@ -344,6 +409,10 @@ void ChorusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     shapiro.prepare (sampleRate, getTotalNumOutputChannels());
     thermo.setParams (ParamInfo::thermoParams (currentValues()));
     thermo.prepare (sampleRate, getTotalNumOutputChannels());
+    phonons.setParams (ParamInfo::phononParams (currentValues()));
+    phonons.prepare (sampleRate, getTotalNumOutputChannels());
+    quantum.setParams (ParamInfo::quantumParams (currentValues()));
+    quantum.prepare (sampleRate, getTotalNumOutputChannels());
     vizSampleRate.store (sampleRate);
 }
 
@@ -355,6 +424,8 @@ void ChorusAudioProcessor::reset()
     propagation.reset();
     shapiro.reset();
     thermo.reset();
+    phonons.reset();
+    quantum.reset();
 }
 
 void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -385,12 +456,16 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         propagation.setParams (ParamInfo::propagationParams (values));
         shapiro.setParams (ParamInfo::shapiroParams (values));
         thermo.setParams (ParamInfo::thermoParams (values));
+        phonons.setParams (ParamInfo::phononParams (values));
+        quantum.setParams (ParamInfo::quantumParams (values));
     }
     if (snapPending.exchange (false))
     {
         propagation.snapToTarget();
         shapiro.snapToTarget();
         thermo.snapToTarget();
+        phonons.snapToTarget();
+        quantum.snapToTarget();
         engine.snapToTarget();
         harmony.snapToTarget();
         unison.snapToTarget();
@@ -404,11 +479,14 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     for (int ch = 0; ch < chans; ++ch)
         dryCopy.copyFrom (ch, 0, buffer, ch, 0, numSamples);
 
-    // Harmony -> Unison -> Chorus -> Thermodynamics -> Propagation -> Shapiro -> global Mix and Master
+    // Harmony -> Unison -> Chorus -> Thermodynamics -> Phonons -> Quantum Jumps -> Propagation -> Shapiro
+    // -> global Mix and Master
     harmony.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     unison.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     engine.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     thermo.process (buffer.getArrayOfWritePointers(), chans, numSamples);
+    phonons.process (buffer.getArrayOfWritePointers(), chans, numSamples);
+    quantum.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     propagation.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     shapiro.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     output.process (buffer.getArrayOfWritePointers(), dryCopy.getArrayOfReadPointers(), chans, numSamples);
@@ -421,7 +499,26 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     shapDelayMs.store (shapiro.getDelaySeconds() * 1000.0f);
     shapGapMs.store (shapiro.getImageGapSeconds() * 1000.0f);
     shapMiss.store (shapiro.getMissDistance());
+    sceneSourceX.store ((float) propagation.getSourceX());
+    sceneHeardL.store ((float) propagation.getHeardFromX (0));
+    sceneHeardR.store ((float) propagation.getHeardFromX (chans > 1 ? 1 : 0));
+    sceneDistance.store (propagation.getDistance());
+    sceneTravel.store (propagation.getTravel());
+    sceneSpeed.store (propagation.getSpeed());
+    sceneStereo.store (chans > 1);
+    sceneDrift.store ((float) shapiro.getDrift());
+    sceneImpact.store (shapiro.getImpact());
     thermoKelvin.store ((float) thermo.getKineticTemperature());
+    for (int m = 0; m < PhononEngine::numModes; ++m)
+        phononLevel[(size_t) m].store (phonons.getModeLevel (m));
+    phononTop.store (phonons.getCurrent().topHz);
+    phononRatio.store (phonons.getCurrent().massRatio);
+    quantumLevel.store (quantum.getLevel());
+    quantumFrom.store (quantum.getLastJumpFrom());
+    quantumTo.store (quantum.getLastJumpTo());
+    quantumJumps.store (quantum.getJumpCount());
+    quantumAtom.store (quantum.getAtom());
+    quantumPitch.store ((float) quantum.getPitchSemitones());
     {
         // Scaled for the view so the hottest bath (3000 K) fills about a third of a lane each way
         // at any Spring setting: the typical swing is rmsSpeed / w0
@@ -431,6 +528,34 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             particlePos[(size_t) k].store ((float) (thermo.getPosition (k) * viewScale));
     }
     particleCount.store (thermo.getActiveParticles());
+}
+
+ChorusAudioProcessor::PhononScene ChorusAudioProcessor::getPhononScene() const
+{
+    PhononScene sc;
+    for (size_t m = 0; m < sc.level.size(); ++m)
+        sc.level[m] = phononLevel[m].load();
+    sc.topHz = phononTop.load();
+    sc.massRatio = phononRatio.load();
+    return sc;
+}
+
+ChorusAudioProcessor::QuantumScene ChorusAudioProcessor::getQuantumScene() const
+{
+    QuantumScene sc;
+    sc.level = quantumLevel.load(); sc.lastFrom = quantumFrom.load(); sc.lastTo = quantumTo.load();
+    sc.jumps = quantumJumps.load(); sc.atom = quantumAtom.load(); sc.pitchSemitones = quantumPitch.load();
+    return sc;
+}
+
+ChorusAudioProcessor::PhysicsScene ChorusAudioProcessor::getPhysicsScene() const
+{
+    PhysicsScene sc;
+    sc.sourceX = sceneSourceX.load(); sc.heardFromL = sceneHeardL.load(); sc.heardFromR = sceneHeardR.load();
+    sc.distance = sceneDistance.load(); sc.travel = sceneTravel.load(); sc.speed = sceneSpeed.load();
+    sc.stereo = sceneStereo.load();
+    sc.drift = sceneDrift.load(); sc.impact = sceneImpact.load();
+    return sc;
 }
 
 std::array<float, ThermoEngine::maxParticles> ChorusAudioProcessor::getParticlePositions (int& activeCount) const

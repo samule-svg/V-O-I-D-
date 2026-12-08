@@ -1,5 +1,5 @@
 // The whole processing chain in the plugin's order: Harmony -> Unison -> Chorus ->
-// Thermodynamics -> Propagation -> Shapiro -> global Mix / Master. Mirrors PluginProcessor::processBlock without JUCE.
+// Thermodynamics -> Phonons -> Quantum Jumps -> Propagation -> Shapiro -> global Mix / Master. Mirrors PluginProcessor::processBlock without JUCE.
 
 #include "ChorusEngine.h"
 #include "HarmonyEngine.h"
@@ -8,6 +8,8 @@
 #include "PropagationEngine.h"
 #include "ShapiroEngine.h"
 #include "ThermoEngine.h"
+#include "PhononEngine.h"
+#include "QuantumEngine.h"
 
 #include <algorithm>
 #include <cmath>
@@ -31,6 +33,8 @@ struct Chain
     PropagationEngine propagation;
     ShapiroEngine shapiro;
     ThermoEngine thermo;
+    PhononEngine phonons;
+    QuantumEngine quantum;
     OutputStage output;
 
     void prepare (double sr, const OutputStage::Params& out)
@@ -42,9 +46,11 @@ struct Chain
         ShapiroEngine::Params sh; sh.enabled = true; sh.massSolar = 4000.0f; sh.impact = 0.05f; sh.rateHz = 1.5f; sh.lens = 1.0f; sh.mix = 0.8f;
         harmony.setParams (h); unison.setParams (u); chorus.setParams (c); output.setParams (out);
         ThermoEngine::Params th; th.enabled = true; th.temperatureK = 3000.0f; th.damping = 0.05f; th.springHz = 20.0f; th.particles = 8; th.mix = 0.8f;
-        propagation.setParams (pr); shapiro.setParams (sh); thermo.setParams (th);
+        PhononEngine::Params ph; ph.enabled = true; ph.topHz = 8000.0f; ph.massRatio = 8.0f; ph.temperatureK = 1000.0f; ph.lifetime = 5.0f; ph.mix = 0.8f;
+        QuantumEngine::Params qj; qj.enabled = true; qj.atom = QuantumEngine::box; qj.stepSemitones = 12.0f; qj.rateHz = 20.0f; qj.pump = 1.0f; qj.photon = 1.0f; qj.mix = 0.8f;
+        propagation.setParams (pr); shapiro.setParams (sh); thermo.setParams (th); phonons.setParams (ph); quantum.setParams (qj);
         harmony.prepare (sr, 2); unison.prepare (sr, 2); chorus.prepare (sr, 2); output.prepare (sr);
-        propagation.prepare (sr, 2); shapiro.prepare (sr, 2); thermo.prepare (sr, 2);
+        propagation.prepare (sr, 2); shapiro.prepare (sr, 2); thermo.prepare (sr, 2); phonons.prepare (sr, 2); quantum.prepare (sr, 2);
     }
 
     void process (std::vector<float>& l, std::vector<float>& r, int block)
@@ -59,6 +65,8 @@ struct Chain
             unison.process (p, 2, n);
             chorus.process (p, 2, n);
             thermo.process (p, 2, n);
+            phonons.process (p, 2, n);
+            quantum.process (p, 2, n);
             propagation.process (p, 2, n);
             shapiro.process (p, 2, n);
             output.process (p, d, 2, n);

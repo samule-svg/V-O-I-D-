@@ -134,9 +134,19 @@ public:
         level = targetLevel;
     }
 
+    // Shift by any amount instead of the pedal's intervals (the Quantum Jumps panel uses the
+    // shifter this way). Takes effect at the next frame, without gliding.
+    void setFreeShift (float semitones)
+    {
+        freeShift = std::isfinite (semitones) ? semitones : 0.0f;
+        useFreeShift = true;
+    }
+
     // Current shift in semitones (heel interval -> toe interval as the pedal moves)
     float currentSemitones() const
     {
+        if (useFreeShift)
+            return freeShift;
         const auto& iv = intervals()[(size_t) interval];
         return (float) iv.heelSemitones + pedal * (float) (iv.toeSemitones - iv.heelSemitones);
     }
@@ -315,5 +325,7 @@ private:
     float pedal = 0.0f, targetPedal = 0.0f, level = 0.0f, targetLevel = 0.0f;
     float smoothingStep = 0.0f, fadeStep = 0.0f;
     int interval = 0, channels = 2;
+    float freeShift = 0.0f;
+    bool useFreeShift = false;
     int fftOrder = 11, fftSize = 0, hop = 0, latency = 0, numBins = 0, rover = 0;
 };

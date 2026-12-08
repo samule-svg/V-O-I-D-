@@ -117,6 +117,9 @@ int main (int argc, char* argv[])
     set ("shapiro", 1.0f);           // screenshot shows their live readouts
     set ("thermo", 1.0f);            // and Thermodynamics, warm enough for the particles to glow
     set ("thermotemp", 1500.0f);
+    set ("phonon", 1.0f);            // and the Quantum page's two panels
+    set ("quantum", 1.0f);
+    set ("quantumrate", 6.0f);       // lively enough to show some jumps
 
     processor.prepareToPlay (sampleRate, blockSize);
     std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
@@ -159,18 +162,46 @@ int main (int argc, char* argv[])
         juce::MessageManager::getInstance()->runDispatchLoopUntil (33);
     }
 
-    const auto shot = editor->createComponentSnapshot (editor->getLocalBounds(), true, 2.0f);
-    juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
-    out.deleteFile();
-    juce::FileOutputStream stream (out);
-    juce::PNGImageFormat png;
-    if (! stream.openedOk() || ! png.writeImageToStream (shot, stream))
+    // One screenshot per page: out.png (Sound), out-physics.png and out-quantum.png
+    auto* window = dynamic_cast<ChorusAudioProcessorEditor*> (editor.get());
+    if (window == nullptr)
     {
-        std::puts ("ERROR: could not write the screenshot");
+        std::puts ("ERROR: unexpected editor type");
         return 1;
     }
-
-    std::printf ("Wrote %s (%d x %d)\n", out.getFullPathName().toRawUTF8(), shot.getWidth(), shot.getHeight());
+    const juce::File first (juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
+    for (int page : { (int) ThesiaBody::soundPage, (int) ThesiaBody::physicsPage, (int) ThesiaBody::quantumPage })
+    {
+        window->getBody().setPage (page);
+        for (int i = 0; i < 60; ++i)   // two more seconds of the chords, so the views have moving content
+        {
+            for (int n = 0; n < blockSize; ++n, ++sampleIndex)
+            {
+                const double t = (double) sampleIndex / sampleRate;
+                const auto& chord = chords[(size_t) (t / secondsPerChord) % chords.size()];
+                float s = 0.0f;
+                for (int note : chord)
+                    s += voice (midiToHz (note), t);
+                buffer.setSample (0, n, s * 0.12f);
+                buffer.setSample (1, n, s * 0.12f);
+            }
+            processor.processBlock (buffer, midi);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (33);
+        }
+        const auto shot = editor->createComponentSnapshot (editor->getLocalBounds(), true, 2.0f);
+        const auto out = page == ThesiaBody::soundPage ? first
+                       : first.getSiblingFile (first.getFileNameWithoutExtension() + (page == ThesiaBody::physicsPage ? "-physics" : "-quantum")
+                                               + first.getFileExtension());
+        out.deleteFile();
+        juce::FileOutputStream stream (out);
+        juce::PNGImageFormat png;
+        if (! stream.openedOk() || ! png.writeImageToStream (shot, stream))
+        {
+            std::puts ("ERROR: could not write the screenshot");
+            return 1;
+        }
+        std::printf ("Wrote %s (%d x %d)\n", out.getFullPathName().toRawUTF8(), shot.getWidth(), shot.getHeight());
+    }
     editor.reset();
     return 0;
 }

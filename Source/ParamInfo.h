@@ -11,6 +11,8 @@
 #include "PropagationEngine.h"
 #include "ShapiroEngine.h"
 #include "ThermoEngine.h"
+#include "PhononEngine.h"
+#include "QuantumEngine.h"
 
 #include <array>
 #include <cmath>
@@ -29,6 +31,8 @@ namespace ParamInfo
         propagation, propdistance, propspeed, proptravel, proprate, propmix,
         shapiro, shapiromass, shapiroimpact, shapirorate, shapirolens, shapiromix,
         thermo, thermotemp, thermodamping, thermospring, thermoparticles, thermomix,
+        phonon, phonontop, phononratio, phonontemp, phononlife, phononmix,
+        quantum, quantumatom, quantumstep, quantumrate, quantumpump, quantumphoton, quantummix,
         count
     };
 
@@ -78,6 +82,19 @@ namespace ParamInfo
             { "thermospring",    ThermoEngine::minSpringHz,    ThermoEngine::maxSpringHz,     2.0f },
             { "thermoparticles", (float) ThermoEngine::minParticles, (float) ThermoEngine::maxParticles, 4.0f },
             { "thermomix",       0.0f,                         100.0f,                       50.0f },
+            { "phonon",          0.0f,                         1.0f,                          0.0f },
+            { "phonontop",       PhononEngine::minTopHz,       PhononEngine::maxTopHz,     1200.0f },
+            { "phononratio",     PhononEngine::minMassRatio,   PhononEngine::maxMassRatio,    2.5f },
+            { "phonontemp",      PhononEngine::minTemperatureK, PhononEngine::maxTemperatureK, 300.0f },
+            { "phononlife",      PhononEngine::minLifetime,    PhononEngine::maxLifetime,     0.6f },
+            { "phononmix",       0.0f,                         100.0f,                       35.0f },
+            { "quantum",         0.0f,                         1.0f,                          0.0f },
+            { "quantumatom",     0.0f,                         (float) QuantumEngine::numAtoms - 1.0f, (float) QuantumEngine::hydrogen },
+            { "quantumstep",     0.0f,                         QuantumEngine::maxStepSemitones, 7.0f },
+            { "quantumrate",     QuantumEngine::minRateHz,     QuantumEngine::maxRateHz,      1.5f },
+            { "quantumpump",     0.0f,                         100.0f,                       50.0f },
+            { "quantumphoton",   0.0f,                         100.0f,                       30.0f },
+            { "quantummix",      0.0f,                         100.0f,                       50.0f },
         }};
         return s;
     }
@@ -183,6 +200,31 @@ namespace ParamInfo
         p.springHz     = get (v, thermospring);
         p.particles    = (int) std::lround (get (v, thermoparticles));
         p.mix          = get (v, thermomix) * 0.01f;
+        return p;
+    }
+
+    inline PhononEngine::Params phononParams (const Values& v)
+    {
+        PhononEngine::Params p;
+        p.enabled      = get (v, phonon) >= 0.5f;
+        p.topHz        = get (v, phonontop);
+        p.massRatio    = get (v, phononratio);
+        p.temperatureK = get (v, phonontemp);
+        p.lifetime     = get (v, phononlife);
+        p.mix          = get (v, phononmix) * 0.01f;
+        return p;
+    }
+
+    inline QuantumEngine::Params quantumParams (const Values& v)
+    {
+        QuantumEngine::Params p;
+        p.enabled       = get (v, quantum) >= 0.5f;
+        p.atom          = (int) std::lround (get (v, quantumatom));
+        p.stepSemitones = get (v, quantumstep);
+        p.rateHz        = get (v, quantumrate);
+        p.pump          = get (v, quantumpump) * 0.01f;
+        p.photon        = get (v, quantumphoton) * 0.01f;
+        p.mix           = get (v, quantummix) * 0.01f;
         return p;
     }
 }

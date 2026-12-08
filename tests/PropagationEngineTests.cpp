@@ -159,6 +159,34 @@ int main()
                + std::to_string (worst) + " samples");
     }
 
+    std::puts ("The map shows where the source is now and where the sound each ear hears left it");
+    {
+        const double D = 5.0, A = 60.0, f = 0.3, c = 120.0;
+        PropagationEngine e;
+        e.setParams (params ((float) D, (float) c, (float) A, (float) f)); e.prepare (sr, 2);
+        const double w = 2.0 * pi * std::min (f, 0.5 * c / (2.0 * pi * A));
+        std::vector<float> l (1, 0.0f), r (1, 0.0f);
+        double worstNow = 0.0, worstHeard = 0.0;
+        for (int n = 0; n < (int) (sr * 4.0); ++n)
+        {
+            float* p[2] = { l.data(), r.data() };
+            e.process (p, 2, 1);
+            if (n % 1999 == 0 && n > 0)
+            {
+                const double t = (double) n / sr;
+                // the engine advances its clock after each sample
+                worstNow = std::max (worstNow, std::abs (e.getSourceX() - A * std::sin (w * (t + 1.0 / sr))));
+                for (int ear = 0; ear < 2; ++ear)
+                {
+                    const double tau = retardedDelay (t, ear == 0 ? -1.0 : 1.0, D, A, w, c);
+                    worstHeard = std::max (worstHeard, std::abs (e.getHeardFromX (ear) - A * std::sin (w * (t + 1.0 / sr - tau))));
+                }
+            }
+        }
+        CHECK (worstNow < 1.0e-6, "source position off by " + std::to_string (worstNow) + " m");
+        CHECK (worstHeard < 0.01, "heard-from position off by " + std::to_string (worstHeard) + " m");
+    }
+
     std::puts ("Doppler: an approaching source sounds higher and a receding one lower, by exactly f / (1 + v_r / c)");
     {
         const double D = 3.0, A = 80.0, f = 0.2, c = 343.0, tone = 1000.0;

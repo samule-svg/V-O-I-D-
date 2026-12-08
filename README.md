@@ -80,7 +80,40 @@ A stereo chorus plugin with a live chromesthesia map (VST3, plus AU on Mac, plus
   drift, and how fast real air molecules move at that temperature (about 500 m/s at room temperature). The view
   on the right shows the particles moving, glowing in the colour a hot object has at that temperature.
 
-**Propagation** (finite speed of sound: after Thermodynamics)
+**Phonons** (a crystal's quantised vibrations: after Thermodynamics)
+- Your sound makes a crystal ring. The crystal has two kinds of atom joined by springs, and it can only vibrate
+  at its own normal modes (phonons): a low *acoustic* branch and a high *optical* branch, following the real
+  dispersion relation of a two-atom chain. **On** switch at the top right of the panel.
+- **Frequency**: the top of the crystal's range (100 Hz–8 kHz). **Mass Ratio**: how much heavier one atom is than
+  the other. At 1 : 1 the two branches meet; above it a **band gap** opens, a range of pitches the crystal
+  cannot ring at all (the same physics that makes semiconductors). Real crystals: salt is about 1.5 : 1,
+  gallium arsenide 1.07 : 1.
+- **Temperature**: which vibrations are excited, by Bose-Einstein statistics. Hot crystals share the energy
+  equally between all their modes; as they cool, the high modes "freeze out" and only the low ones ring.
+- **Lifetime**: how long each mode rings (50 ms to 5 s). **Mix**: blend with what went in.
+- The view shows the dispersion curves with the band gap shaded; each of the 32 modes lights up as it rings.
+  The readout shows where the gap is and how many modes are ringing.
+
+**Quantum Jumps** (the pitch leaps between energy levels: after Phonons)
+- The sound's pitch is the energy level of an atom with 5 levels, and the atom makes sudden, random quantum
+  jumps between them, so the sound leaps between quantised pitches and never glides.
+  **On** switch and **Atom** menu at the top right.
+- **Atom**: the energy ladder. **Oscillator**: evenly spaced, and only one-step jumps are allowed (the selection
+  rule). **Hydrogen**: the Rydberg ladder, a big first step with the levels crowding together at the top.
+  **Box**: a particle in a box, with the steps widening as it climbs.
+- **Step**: how many semitones the top level is above the ground level (0–12).
+- **Rate**: how often the atom jumps (0.05–20 a second). Like real atoms, bigger drops happen faster
+  (Einstein's emission rate grows with the cube of the energy released).
+- **Pump**: how excited the atom is kept. At 0 it falls to the ground level and stays; at 100 % it visits every
+  level equally. It spends a share proportional to Pump^n of its time in level n.
+- **Photon**: every downward jump emits a photon, a short tone whose pitch is proportional to the energy
+  released (E = hf). Photons are as loud as the sound feeding the atom, so silence stays silent.
+- **Mix**: blend with what went in. The pitch shifting uses the same phase vocoder as the Harmony panel, so
+  chords stay in tune (about 32 ms behind the dry sound).
+- The view shows the energy levels and the level the atom has been in over the last five seconds: the
+  "telegraph signal" seen in real quantum-jump experiments, with sparks where photons were emitted.
+
+**Propagation** (finite speed of sound: after Quantum Jumps)
 - Turns your sound into a source that travels past you, and you only hear it once its sound has had
   time to reach you. **On** switch at the top right of the panel.
 - **Distance**: how close the source passes (1–100 m). A still source is heard exactly Distance ÷ Speed late
@@ -115,13 +148,25 @@ A stereo chorus plugin with a live chromesthesia map (VST3, plus AU on Mac, plus
 - The readout shows the delay of the first image right now and how much later the second one arrives.
 
 Signal flow: input → Harmony → Unison → Chorus (Drive, Low/Mid/High Cut, chorus Mix) → Thermodynamics →
-Propagation → Shapiro → global Mix → Master.
+Phonons → Quantum Jumps → Propagation → Shapiro → global Mix → Master.
+
+**Three pages:** the tabs at the top switch between **SOUND** (Modulation, Tone, Unison, Harmony, Output),
+**PHYSICS** (Thermodynamics, Propagation, Shapiro Delay) and **QUANTUM** (Phonons, Quantum Jumps). Presets and the chromesthesia map are on both,
+everything keeps playing whichever page is showing, and the window remembers the page you left it on.
+On the Physics page each panel has a live view next to its knobs:
+- **Brownian motion** (Thermodynamics): the particles jiggling in their traps, glowing in the colour of the
+  bath temperature.
+- **Top view** (Propagation): the source's path, where the source is now (filled dot), and where it was when
+  it made the sound each ear is hearing right now (rings, with the path that sound took to you). With a slow
+  Speed of sound you can watch the two drift apart.
+- **Sky view through the lens** (Shapiro): the mass, its Einstein ring, the source, and its two lensed
+  images, sized by how bright they are.
 
 **Window size:** drag the bottom-right corner to make the window bigger or smaller (50 % to 150 %; it keeps
 its shape). It first opens at a size that fits your screen, and remembers the size you choose with the project.
 
 ## Presets
-Pick one of the 145 presets from the menu at the top right of the window (or your DAW's preset menu); the
+Pick one of the 175 presets from the menu at the top right of the window (or your DAW's preset menu); the
 arrows step through them. All presets are level-matched to the dry signal, so switching doesn't
 jump in volume, and none of them change the tuning reference you set on the map.
 
@@ -137,6 +182,10 @@ jump in volume, and none of them change the tuning reference you set on the map.
   echoes, microlensing and pulsar-timing wobbles.
 - **Thermodynamics (15)**: absolute zero, liquid nitrogen, room temperature, boiling point, steam, lava,
   the surface of Venus, viscous honey, superfluid shimmer, heat haze and more.
+- **Phonons (15)**: diamond, salt, gallium arsenide, silicon, ice and graphite crystals, band-gap bells, a
+  superconductor chill and more.
+- **Quantum (15)**: hydrogen, a harmonic ladder, a particle in a box, the Lyman leap, photon rain, a neon sign,
+  a laser pump, the quantum Zeno freeze and more.
 - **Init**: every knob at its default.
 
 To change or add presets, edit `tools/presets.py`, then run:
@@ -220,13 +269,14 @@ To try it without a DAW, run the standalone app in the `Standalone/` folder.
 
 ## Tests
 Every engine has unit tests in `tests/` that check timing accuracy, stability at max feedback,
-click-free knob moves, stereo width, and more. The Propagation, Shapiro and Thermodynamics tests check the physics against
-independent derivations (a separate retarded-time solver, the textbook lens equations, equipartition and
-Newton's law of cooling), so a wrong delay, Doppler shift or temperature fails the build. They run automatically on GitHub before every build. To run them yourself
+click-free knob moves, stereo width, and more. The physics panels' tests check the physics against independent derivations (a separate retarded-time
+solver, the textbook lens equations, equipartition and Newton's law of cooling, the chain's dynamical
+matrix, Bose-Einstein statistics, detailed balance and exponential dwell times), so a wrong delay, Doppler
+shift, temperature, mode or jump rate fails the build. They run automatically on GitHub before every build. To run them yourself
 after building: `ctest --test-dir build -C Release`
 
 The whole-plugin tests (`tests/PluginHostTests.cpp`) run the real plugin at every sample rate from 44.1 to
-192 kHz with block sizes from 1 to 8192 samples, on mono, stereo and mono-to-stereo tracks, through all 145
+192 kHz with block sizes from 1 to 8192 samples, on mono, stereo and mono-to-stereo tracks, through all 175
 presets, random automation of every parameter, save and recall (including projects saved by older
 versions), and the editor. Then they load the built `Thesia.vst3` the way a DAW does and check it again.
 GitHub runs them on Linux; to run them yourself:

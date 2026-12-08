@@ -202,6 +202,11 @@ public:
     float getImageGapSeconds() const { return lastGapSeconds; }     // faint image arrives this much later
     float getMissDistance() const { return lastMiss; }              // Einstein radii
     double getPlusDelaySamples (int ch) const  { return plusDelay[(size_t) std::clamp (ch, 0, 1)]; }
+
+    // For the panel's lens diagram: the source's position relative to the mass, in Einstein
+    // radii (across = the drift, along = the Impact)
+    double getDrift() const { return (double) driftRange * std::sin (phase); }
+    float getImpact() const { return current.impact; }
     double getMinusDelaySamples (int ch) const { return minusDelay[(size_t) std::clamp (ch, 0, 1)]; }
 
 private:

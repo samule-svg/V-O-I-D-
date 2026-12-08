@@ -37,6 +37,66 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ParticleView)
 };
 
+// Propagation, seen from above: where the source is now, where it was when it made the
+// sound each ear is hearing, and the two listening points
+class PropagationView : public juce::Component, private juce::Timer
+{
+public:
+    explicit PropagationView (ChorusAudioProcessor&);
+    void paint (juce::Graphics&) override;
+
+private:
+    void timerCallback() override { repaint(); }
+    ChorusAudioProcessor& processor;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PropagationView)
+};
+
+// Shapiro, as the sky looks through the lens: the mass, its Einstein ring, the source and
+// its two images (sized by how bright they are)
+class LensView : public juce::Component, private juce::Timer
+{
+public:
+    explicit LensView (ChorusAudioProcessor&);
+    void paint (juce::Graphics&) override;
+
+private:
+    void timerCallback() override { repaint(); }
+    ChorusAudioProcessor& processor;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LensView)
+};
+
+// Phonons: the crystal's dispersion relation (frequency against wavenumber), with the band gap
+// shaded and every mode lit up as strongly as it is ringing
+class DispersionView : public juce::Component, private juce::Timer
+{
+public:
+    explicit DispersionView (ChorusAudioProcessor&);
+    void paint (juce::Graphics&) override;
+
+private:
+    void timerCallback() override { repaint(); }
+    ChorusAudioProcessor& processor;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DispersionView)
+};
+
+// Quantum Jumps: the atom's energy levels and, scrolling past, the level it has been in over
+// the last few seconds (the "telegraph signal" of real quantum-jump experiments)
+class LevelView : public juce::Component, private juce::Timer
+{
+public:
+    explicit LevelView (ChorusAudioProcessor&);
+    void paint (juce::Graphics&) override;
+
+private:
+    void timerCallback() override;
+    ChorusAudioProcessor& processor;
+    static constexpr int historyLength = 150;   // 5 s at 30 frames a second
+    std::array<int, historyLength> history {};
+    std::array<bool, historyLength> fell {};    // a photon was emitted in this frame
+    int head = 0, lastJumps = 0;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LevelView)
+};
+
 // Everything in the plugin window, laid out at a fixed design size. The window scales it.
 class ThesiaBody : public juce::Component, private juce::Timer
 {
@@ -45,7 +105,12 @@ public:
     ~ThesiaBody() override;
 
     static constexpr int designWidth = 1070;
-    static constexpr int designHeight = 1128;
+    static constexpr int designHeight = 870;
+
+    // Three pages: the sound-shaping sections, the physics panels, and the quantum ones
+    enum Page { soundPage = 0, physicsPage = 1, quantumPage = 2, numPages = 3 };
+    void setPage (int page);
+    int getPage() const { return page; }
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -58,7 +123,11 @@ public:
     static constexpr int propagationKnobs = 5;
     static constexpr int shapiroKnobs = 5;
     static constexpr int thermoKnobs = 5;
-    static constexpr int totalKnobs = modulationKnobs + toneKnobs + unisonKnobs + outputKnobs + propagationKnobs + shapiroKnobs + thermoKnobs;
+    static constexpr int phononKnobs = 5;
+    static constexpr int quantumKnobs = 5;
+    static constexpr int soundPageKnobs = modulationKnobs + toneKnobs + unisonKnobs + outputKnobs;
+    static constexpr int physicsPageKnobs = propagationKnobs + shapiroKnobs + thermoKnobs;
+    static constexpr int totalKnobs = soundPageKnobs + physicsPageKnobs + phononKnobs + quantumKnobs;
 
 private:
     using Attachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -72,16 +141,27 @@ private:
 
     ChorusLookAndFeel lookAndFeel;   // declared first so it outlives the knobs
     std::array<Knob, totalKnobs> knobs;
-    LedToggle unisonOn, propagationOn, shapiroOn, thermoOn;
+    LedToggle unisonOn, propagationOn, shapiroOn, thermoOn, phononOn, quantumOn;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> unisonOnAttachment, propagationOnAttachment,
-                                                                          shapiroOnAttachment, thermoOnAttachment;
+                                                                          shapiroOnAttachment, thermoOnAttachment,
+                                                                          phononOnAttachment, quantumOnAttachment;
+    juce::ComboBox atomBox;   // Quantum Jumps: which atom
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> atomAttachment;
+    DispersionView dispersionView;
+    LevelView levelView;
     ParticleView particleView;
+    PropagationView propagationView;
+    LensView lensView;
+    juce::TextButton soundTab { "SOUND" }, physicsTab { "PHYSICS" }, quantumTab { "QUANTUM" };
+    int page = soundPage;
     ChromaMap chromaMap;
     HarmonyPanel harmonyPanel;
 
     juce::Rectangle<int> headerArea, modulationArea, toneArea, unisonArea, harmonyArea, outputArea, mapHeaderArea;
     juce::Rectangle<int> propagationArea, shapiroArea, propagationReadoutArea, shapiroReadoutArea;
     juce::Rectangle<int> thermoArea, thermoReadoutArea;
+    juce::Rectangle<int> phononArea, quantumArea, phononReadoutArea, quantumReadoutArea;
+    int shownJumps = -1;
     ChorusAudioProcessor::PhysicsReadout shownReadout;   // what the panels show right now
 
     // Preset browser (header, right): previous / menu / next
