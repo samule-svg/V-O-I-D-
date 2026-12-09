@@ -364,6 +364,69 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChorusAudioProcessor::create
         NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f,
         Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
 
+    // ---- Heisenberg (version 10): the uncertainty principle --------------------------
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "heis", 10 }, "Heisenberg", false));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "heisfocus", 10 }, "Heisenberg Focus",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f,
+        Attr().withStringFromValueFunction ([] (float v, int)
+              {
+                  const int r = roundToInt (v);
+                  return r <= 0 ? String ("Time") : r >= 100 ? String ("Pitch") : r < 50 ? "Time " + String (100 - r) + " %"
+                       : r > 50 ? "Pitch " + String (r) + " %" : String ("Balanced");
+              })
+              .withValueFromStringFunction ([] (const String& t)
+              {
+                  const auto l = t.trim().toLowerCase();
+                  const float v = l.retainCharacters ("0123456789.").getFloatValue();
+                  return l.startsWith ("bal") ? 50.0f : l.startsWith ("time") ? (l == "time" ? 0.0f : 100.0f - v)
+                       : l.startsWith ("pitch") ? (l == "pitch" ? 100.0f : v) : v;
+              })));
+    NormalisableRange<float> planckRange (HeisenbergEngine::minPlanck, HeisenbergEngine::maxPlanck, 0.01f);
+    planckRange.setSkewForCentre (5.0f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "heisplanck", 10 }, "Planck",
+        planckRange, 5.0f, Attr().withStringFromValueFunction ([] (float v, int) { return String (v, v < 10.0f ? 1 : 0) + " x"; })
+                                 .withValueFromStringFunction (number)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "heisdensity", 10 }, "Heisenberg Density",
+        NormalisableRange<float> (HeisenbergEngine::minDensity, HeisenbergEngine::maxDensity, 0.1f), 4.0f,
+        Attr().withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " grains"; })
+              .withValueFromStringFunction (number)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "heisspread", 10 }, "Heisenberg Spread",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 70.0f,
+        Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "heismix", 10 }, "Heisenberg Mix",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f,
+        Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
+
+    // ---- String Theory (version 11): a closed string with curled-up dimensions --------
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "string", 11 }, "String Theory", false));
+    NormalisableRange<float> tensionRange (StringEngine::minTension, StringEngine::maxTension, 0.1f);
+    tensionRange.setSkewForCentre (110.0f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "stringtension", 11 }, "String Tension",
+        tensionRange, 110.0f, Attr().withStringFromValueFunction ([hz] (float v, int) { return hz (v); })
+                                    .withValueFromStringFunction (parse (110.0f))));
+    NormalisableRange<float> radiusRange (StringEngine::minRadius, StringEngine::maxRadius, 0.001f);
+    radiusRange.setSkewForCentre (1.0f);   // R = 1 (self-dual) in the middle; R and 1/R mirror each other
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "stringradius", 11 }, "String Radius",
+        radiusRange, 0.7f, Attr().withStringFromValueFunction ([] (float v, int) { return "R " + String (v, 3); })
+                                 .withValueFromStringFunction (number)));
+    p.push_back (std::make_unique<AudioParameterInt> (ParameterID { "stringdims", 11 }, "Extra Dimensions",
+        StringEngine::minDimensions, StringEngine::maxDimensions, 1,
+        AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) { return String (v) + (v == 1 ? " dim" : " dims"); })
+                                     .withValueFromStringFunction ([] (const String& t) { return t.getIntValue(); })));
+    NormalisableRange<float> decayRange (StringEngine::minDecay, StringEngine::maxDecay, 0.001f);
+    decayRange.setSkewForCentre (1.0f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "stringdecay", 11 }, "String Decay",
+        decayRange, 1.2f, Attr().withStringFromValueFunction ([] (float v, int) { return v < 1.0f ? String (roundToInt (v * 1000.0f)) + " ms" : String (v, 2) + " s"; })
+                                .withValueFromStringFunction ([] (const String& t)
+                                {
+                                    const auto l = t.trim().toLowerCase();
+                                    const float v = l.retainCharacters ("0123456789.").getFloatValue();
+                                    return l.contains ("ms") ? v * 0.001f : v;
+                                })));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "stringmix", 11 }, "String Mix",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 40.0f,
+        Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
+
     return { p.begin(), p.end() };
 }
 
@@ -413,6 +476,10 @@ void ChorusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     phonons.prepare (sampleRate, getTotalNumOutputChannels());
     quantum.setParams (ParamInfo::quantumParams (currentValues()));
     quantum.prepare (sampleRate, getTotalNumOutputChannels());
+    heisenberg.setParams (ParamInfo::heisenbergParams (currentValues()));
+    heisenberg.prepare (sampleRate, getTotalNumOutputChannels());
+    strings.setParams (ParamInfo::stringParams (currentValues()));
+    strings.prepare (sampleRate, getTotalNumOutputChannels());
     vizSampleRate.store (sampleRate);
 }
 
@@ -426,6 +493,8 @@ void ChorusAudioProcessor::reset()
     thermo.reset();
     phonons.reset();
     quantum.reset();
+    heisenberg.reset();
+    strings.reset();
 }
 
 void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -458,6 +527,8 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         thermo.setParams (ParamInfo::thermoParams (values));
         phonons.setParams (ParamInfo::phononParams (values));
         quantum.setParams (ParamInfo::quantumParams (values));
+        heisenberg.setParams (ParamInfo::heisenbergParams (values));
+        strings.setParams (ParamInfo::stringParams (values));
     }
     if (snapPending.exchange (false))
     {
@@ -466,6 +537,8 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         thermo.snapToTarget();
         phonons.snapToTarget();
         quantum.snapToTarget();
+        heisenberg.snapToTarget();
+        strings.snapToTarget();
         engine.snapToTarget();
         harmony.snapToTarget();
         unison.snapToTarget();
@@ -479,14 +552,16 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     for (int ch = 0; ch < chans; ++ch)
         dryCopy.copyFrom (ch, 0, buffer, ch, 0, numSamples);
 
-    // Harmony -> Unison -> Chorus -> Thermodynamics -> Phonons -> Quantum Jumps -> Propagation -> Shapiro
-    // -> global Mix and Master
+    // Harmony -> Unison -> Chorus -> Thermodynamics -> Phonons -> Quantum Jumps -> Heisenberg
+    // -> String Theory -> Propagation -> Shapiro -> global Mix and Master
     harmony.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     unison.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     engine.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     thermo.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     phonons.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     quantum.process (buffer.getArrayOfWritePointers(), chans, numSamples);
+    heisenberg.process (buffer.getArrayOfWritePointers(), chans, numSamples);
+    strings.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     propagation.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     shapiro.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     output.process (buffer.getArrayOfWritePointers(), dryCopy.getArrayOfReadPointers(), chans, numSamples);
@@ -519,6 +594,17 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     quantumJumps.store (quantum.getJumpCount());
     quantumAtom.store (quantum.getAtom());
     quantumPitch.store ((float) quantum.getPitchSemitones());
+    heisTime.store ((float) heisenberg.getLastTimeOffset());
+    heisSpeed.store ((float) heisenberg.getLastSpeed());
+    heisEmitted.store (heisenberg.getEmitted());
+    for (int m = 0; m < StringEngine::numSlots; ++m)
+    {
+        stringHz[(size_t) m].store ((float) strings.getSlotHz (m));
+        stringLevel[(size_t) m].store (strings.getSlotLevel (m));
+    }
+    stringTension.store (strings.getCurrent().tensionHz);
+    stringRadius.store (strings.getCurrent().radius);
+    stringDims.store (strings.getCurrent().dimensions);
     {
         // Scaled for the view so the hottest bath (3000 K) fills about a third of a lane each way
         // at any Spring setting: the typical swing is rmsSpeed / w0
@@ -528,6 +614,27 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             particlePos[(size_t) k].store ((float) (thermo.getPosition (k) * viewScale));
     }
     particleCount.store (thermo.getActiveParticles());
+}
+
+double ChorusAudioProcessor::getTailLengthSeconds() const
+{
+    auto on = [this] (const char* id) { return apvts.getRawParameterValue (id)->load() >= 0.5f; };
+    auto value = [this] (const char* id) { return (double) apvts.getRawParameterValue (id)->load(); };
+    double tail = ChorusEngine::tailSeconds() + 0.1;   // the chorus, plus the shifters' ~32 ms
+    if (on ("thermo"))      tail += ThermoEngine::maxDelaySeconds();
+    if (on ("phonon"))      tail += 8.0 * value ("phononlife");
+    if (on ("heis"))        tail += HeisenbergEngine::tailSeconds();
+    if (on ("string"))      tail += 8.0 * value ("stringdecay");
+    if (on ("propagation")) tail += PropagationEngine::maxDelaySeconds();
+    if (on ("shapiro"))     tail += ShapiroEngine::maxDelaySeconds();
+    return tail;
+}
+
+double ChorusAudioProcessor::maxTailSeconds()
+{
+    return ChorusEngine::tailSeconds() + 0.1 + ThermoEngine::maxDelaySeconds() + 8.0 * PhononEngine::maxLifetime
+         + HeisenbergEngine::tailSeconds() + 8.0 * StringEngine::maxDecay
+         + PropagationEngine::maxDelaySeconds() + ShapiroEngine::maxDelaySeconds();
 }
 
 ChorusAudioProcessor::PhononScene ChorusAudioProcessor::getPhononScene() const
@@ -545,6 +652,25 @@ ChorusAudioProcessor::QuantumScene ChorusAudioProcessor::getQuantumScene() const
     QuantumScene sc;
     sc.level = quantumLevel.load(); sc.lastFrom = quantumFrom.load(); sc.lastTo = quantumTo.load();
     sc.jumps = quantumJumps.load(); sc.atom = quantumAtom.load(); sc.pitchSemitones = quantumPitch.load();
+    return sc;
+}
+
+ChorusAudioProcessor::HeisenbergScene ChorusAudioProcessor::getHeisenbergScene() const
+{
+    HeisenbergScene sc;
+    sc.timeOffset = heisTime.load(); sc.speed = heisSpeed.load(); sc.emitted = heisEmitted.load();
+    return sc;
+}
+
+ChorusAudioProcessor::StringScene ChorusAudioProcessor::getStringScene() const
+{
+    StringScene sc;
+    for (size_t m = 0; m < sc.hz.size(); ++m)
+    {
+        sc.hz[m] = stringHz[m].load();
+        sc.level[m] = stringLevel[m].load();
+    }
+    sc.tensionHz = stringTension.load(); sc.radius = stringRadius.load(); sc.dimensions = stringDims.load();
     return sc;
 }
 

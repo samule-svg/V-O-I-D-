@@ -97,6 +97,49 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LevelView)
 };
 
+// Heisenberg: phase space (time against pitch). The uncertainty ellipse always has the same
+// area; Focus squeezes it one way or the other. Recent grains land inside it.
+class UncertaintyView : public juce::Component, private juce::Timer
+{
+public:
+    explicit UncertaintyView (ChorusAudioProcessor&);
+    void paint (juce::Graphics&) override;
+
+private:
+    void timerCallback() override;
+    ChorusAudioProcessor& processor;
+    static constexpr int dots = 60;
+    std::array<juce::Point<float>, dots> recent {};   // (time offset / sqrt P, speed offset / sqrt P)
+    std::array<float, dots> age {};
+    int head = 0, lastEmitted = -1;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (UncertaintyView)
+};
+
+// String Theory: the string's notes (mass, up) against the radius of the extra dimensions
+// (across, logarithmic). The picture is a mirror image about R = 1: T-duality. Markers show
+// your radius and its dual; the notes ringing now are lit.
+class StringView : public juce::Component, private juce::Timer
+{
+public:
+    explicit StringView (ChorusAudioProcessor&);
+    void paint (juce::Graphics&) override;
+    void resized() override { cachedDims = -1; }
+
+    // The graph's colours: the glowing core colour of each hue in the artwork the user chose
+    // (measured from the image: the brightest, most saturated pixels of each hue band)
+    static const std::array<juce::Colour, 8>& palette();
+    static juce::Colour paletteAt (float t);   // 0..1 across the palette, blended smoothly
+
+private:
+    void timerCallback() override { phase += 0.06f; repaint(); }
+    void drawCurves (juce::Graphics&, juce::Rectangle<float> plot, int dimensions) const;
+    ChorusAudioProcessor& processor;
+    juce::Image curves;   // the ribbons and veils, redrawn only when Dimensions or the size changes
+    int cachedDims = -1;
+    float phase = 0.0f;   // animates the vibrating strings
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StringView)
+};
+
 // Everything in the plugin window, laid out at a fixed design size. The window scales it.
 class ThesiaBody : public juce::Component, private juce::Timer
 {
@@ -108,7 +151,7 @@ public:
     static constexpr int designHeight = 870;
 
     // Three pages: the sound-shaping sections, the physics panels, and the quantum ones
-    enum Page { soundPage = 0, physicsPage = 1, quantumPage = 2, numPages = 3 };
+    enum Page { soundPage = 0, physicsPage = 1, quantumPage = 2, theoryPage = 3, numPages = 4 };
     void setPage (int page);
     int getPage() const { return page; }
 
@@ -125,9 +168,12 @@ public:
     static constexpr int thermoKnobs = 5;
     static constexpr int phononKnobs = 5;
     static constexpr int quantumKnobs = 5;
+    static constexpr int heisKnobs = 5;
+    static constexpr int stringKnobs = 5;
+    static constexpr int quantumPageKnobs = 15;   // Phonons, Quantum Jumps, Heisenberg
     static constexpr int soundPageKnobs = modulationKnobs + toneKnobs + unisonKnobs + outputKnobs;
     static constexpr int physicsPageKnobs = propagationKnobs + shapiroKnobs + thermoKnobs;
-    static constexpr int totalKnobs = soundPageKnobs + physicsPageKnobs + phononKnobs + quantumKnobs;
+    static constexpr int totalKnobs = soundPageKnobs + physicsPageKnobs + phononKnobs + quantumKnobs + heisKnobs + stringKnobs;
 
 private:
     using Attachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -141,10 +187,13 @@ private:
 
     ChorusLookAndFeel lookAndFeel;   // declared first so it outlives the knobs
     std::array<Knob, totalKnobs> knobs;
-    LedToggle unisonOn, propagationOn, shapiroOn, thermoOn, phononOn, quantumOn;
+    LedToggle unisonOn, propagationOn, shapiroOn, thermoOn, phononOn, quantumOn, heisOn, stringOn;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> unisonOnAttachment, propagationOnAttachment,
                                                                           shapiroOnAttachment, thermoOnAttachment,
-                                                                          phononOnAttachment, quantumOnAttachment;
+                                                                          phononOnAttachment, quantumOnAttachment, heisOnAttachment,
+                                                                          stringOnAttachment;
+    StringView stringView;
+    UncertaintyView uncertaintyView;
     juce::ComboBox atomBox;   // Quantum Jumps: which atom
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> atomAttachment;
     DispersionView dispersionView;
@@ -152,7 +201,7 @@ private:
     ParticleView particleView;
     PropagationView propagationView;
     LensView lensView;
-    juce::TextButton soundTab { "SOUND" }, physicsTab { "PHYSICS" }, quantumTab { "QUANTUM" };
+    juce::TextButton soundTab { "SOUND" }, physicsTab { "PHYSICS" }, quantumTab { "QUANTUM" }, theoryTab { "THEORY" };
     int page = soundPage;
     ChromaMap chromaMap;
     HarmonyPanel harmonyPanel;
@@ -160,7 +209,8 @@ private:
     juce::Rectangle<int> headerArea, modulationArea, toneArea, unisonArea, harmonyArea, outputArea, mapHeaderArea;
     juce::Rectangle<int> propagationArea, shapiroArea, propagationReadoutArea, shapiroReadoutArea;
     juce::Rectangle<int> thermoArea, thermoReadoutArea;
-    juce::Rectangle<int> phononArea, quantumArea, phononReadoutArea, quantumReadoutArea;
+    juce::Rectangle<int> phononArea, quantumArea, phononReadoutArea, quantumReadoutArea, heisArea, heisReadoutArea;
+    juce::Rectangle<int> stringArea, stringReadoutArea, dualityArea;
     int shownJumps = -1;
     ChorusAudioProcessor::PhysicsReadout shownReadout;   // what the panels show right now
 

@@ -13,6 +13,8 @@
 #include "ThermoEngine.h"
 #include "PhononEngine.h"
 #include "QuantumEngine.h"
+#include "HeisenbergEngine.h"
+#include "StringEngine.h"
 
 #include <array>
 #include <cmath>
@@ -33,6 +35,8 @@ namespace ParamInfo
         thermo, thermotemp, thermodamping, thermospring, thermoparticles, thermomix,
         phonon, phonontop, phononratio, phonontemp, phononlife, phononmix,
         quantum, quantumatom, quantumstep, quantumrate, quantumpump, quantumphoton, quantummix,
+        heis, heisfocus, heisplanck, heisdensity, heisspread, heismix,
+        string, stringtension, stringradius, stringdims, stringdecay, stringmix,
         count
     };
 
@@ -95,6 +99,18 @@ namespace ParamInfo
             { "quantumpump",     0.0f,                         100.0f,                       50.0f },
             { "quantumphoton",   0.0f,                         100.0f,                       30.0f },
             { "quantummix",      0.0f,                         100.0f,                       50.0f },
+            { "heis",            0.0f,                         1.0f,                          0.0f },
+            { "heisfocus",       0.0f,                         100.0f,                       50.0f },
+            { "heisplanck",      HeisenbergEngine::minPlanck,  HeisenbergEngine::maxPlanck,     5.0f },
+            { "heisdensity",     HeisenbergEngine::minDensity, HeisenbergEngine::maxDensity,    4.0f },
+            { "heisspread",      0.0f,                         100.0f,                       70.0f },
+            { "heismix",         0.0f,                         100.0f,                       50.0f },
+            { "string",          0.0f,                         1.0f,                          0.0f },
+            { "stringtension",   StringEngine::minTension,     StringEngine::maxTension,    110.0f },
+            { "stringradius",    StringEngine::minRadius,      StringEngine::maxRadius,       0.7f },
+            { "stringdims",      (float) StringEngine::minDimensions, (float) StringEngine::maxDimensions, 1.0f },
+            { "stringdecay",     StringEngine::minDecay,       StringEngine::maxDecay,        1.2f },
+            { "stringmix",       0.0f,                         100.0f,                       40.0f },
         }};
         return s;
     }
@@ -225,6 +241,30 @@ namespace ParamInfo
         p.pump          = get (v, quantumpump) * 0.01f;
         p.photon        = get (v, quantumphoton) * 0.01f;
         p.mix           = get (v, quantummix) * 0.01f;
+        return p;
+    }
+
+    inline HeisenbergEngine::Params heisenbergParams (const Values& v)
+    {
+        HeisenbergEngine::Params p;
+        p.enabled = get (v, heis) >= 0.5f;
+        p.focus   = get (v, heisfocus) * 0.01f;
+        p.planck  = get (v, heisplanck);
+        p.density = get (v, heisdensity);
+        p.spread  = get (v, heisspread) * 0.01f;
+        p.mix     = get (v, heismix) * 0.01f;
+        return p;
+    }
+
+    inline StringEngine::Params stringParams (const Values& v)
+    {
+        StringEngine::Params p;
+        p.enabled    = get (v, string) >= 0.5f;
+        p.tensionHz  = get (v, stringtension);
+        p.radius     = get (v, stringradius);
+        p.dimensions = (int) std::lround (get (v, stringdims));
+        p.decay      = get (v, stringdecay);
+        p.mix        = get (v, stringmix) * 0.01f;
         return p;
     }
 }

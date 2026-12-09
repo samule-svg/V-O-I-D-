@@ -113,7 +113,42 @@ A stereo chorus plugin with a live chromesthesia map (VST3, plus AU on Mac, plus
 - The view shows the energy levels and the level the atom has been in over the last five seconds: the
   "telegraph signal" seen in real quantum-jump experiments, with sparks where photons were emitted.
 
-**Propagation** (finite speed of sound: after Quantum Jumps)
+**Heisenberg** (the uncertainty principle: after Quantum Jumps)
+- Sound has its own exact version of Heisenberg's principle, the Gabor limit: a sound can't be both sharply
+  placed in time and sharply defined in pitch (a click has no clear pitch; a pure tone has no clear moment).
+- Your sound is broken into tiny wave packets (grains), each with the Gaussian shape that sits exactly at that
+  limit. Each grain is then "measured", and measuring disturbs it: it lands displaced at random in time (by up
+  to the time spread) and in pitch (by up to the pitch spread), and the product of the two never changes.
+  **On** switch at the top right.
+- **Focus**: what you measure precisely. Towards **Time**, grains are short, crisp and land where they
+  should, but their pitch scatters into a shimmering cloud. Towards **Pitch**, grains stay in tune but smear in
+  time into a blur. In between, the two trade off; the product stays the same.
+- **Planck**: the size of "hbar" in this sound world. 1 x is the minimum uncertainty; turn it up and everything
+  gets fuzzier in both directions.
+- **Density**: how many grains overlap at any moment (1–16). **Spread**: how wide they scatter across the
+  stereo field. **Mix**: blend with what went in.
+- The readout shows the current time spread, pitch spread (in cents) and their product. The view shows phase
+  space (time across, pitch up): the uncertainty ellipse keeps the same area and squeezes as you turn Focus,
+  with each recent grain plotted where the measurement threw it.
+
+**String Theory** (a closed string with curled-up extra dimensions: after Heisenberg)
+- Your sound makes a closed string ring, the kind string theory says everything is made of, in a world with
+  extra dimensions curled up into circles. **On** switch at the top right of the panel.
+- Its notes are the string's states, from the real closed-string mass formula
+  M² = (n/R)² + (wR)² + 2(N + Ñ − 2): a string can travel around the extra dimensions (momentum n),
+  wrap around them (winding w) and wiggle (oscillators N, Ñ), and only states that pass the "level matching"
+  rule N − Ñ = n·w exist. Lighter states, and notes shared by many states, ring louder.
+- **Tension**: the string scale, i.e. its base pitch. **Radius**: the size of the extra dimensions.
+  **Dimensions**: how many are curled up (1–6; superstrings have 6): more of them, a denser spectrum.
+  **Decay**: how long it rings. **Mix**: blend with what went in.
+- Two famous results are there for real. **T-duality**: radius R sounds *exactly* like radius 1/R (momentum
+  and winding swap places), so the Radius knob is a mirror around its middle. The presets "T-Dual Pair A" and
+  "B" (and, less obviously, "Winding Modes" and "Kaluza-Klein Tower") sound identical. **The self-dual
+  radius**: at exactly R = 1, extra states become massless (the enhanced symmetry) and drop out of the sound.
+- The view plots every note against the radius: a mirror image about R = 1, with your radius and its dual
+  marked and the notes ringing now lit.
+
+**Propagation** (finite speed of sound: after String Theory)
 - Turns your sound into a source that travels past you, and you only hear it once its sound has had
   time to reach you. **On** switch at the top right of the panel.
 - **Distance**: how close the source passes (1–100 m). A still source is heard exactly Distance ÷ Speed late
@@ -148,10 +183,11 @@ A stereo chorus plugin with a live chromesthesia map (VST3, plus AU on Mac, plus
 - The readout shows the delay of the first image right now and how much later the second one arrives.
 
 Signal flow: input → Harmony → Unison → Chorus (Drive, Low/Mid/High Cut, chorus Mix) → Thermodynamics →
-Phonons → Quantum Jumps → Propagation → Shapiro → global Mix → Master.
+Phonons → Quantum Jumps → Heisenberg → String Theory → Propagation → Shapiro → global Mix → Master.
 
-**Three pages:** the tabs at the top switch between **SOUND** (Modulation, Tone, Unison, Harmony, Output),
-**PHYSICS** (Thermodynamics, Propagation, Shapiro Delay) and **QUANTUM** (Phonons, Quantum Jumps). Presets and the chromesthesia map are on both,
+**Four pages:** the tabs at the top switch between **SOUND** (Modulation, Tone, Unison, Harmony, Output),
+**PHYSICS** (Thermodynamics, Propagation, Shapiro Delay), **QUANTUM** (Phonons, Quantum Jumps, Heisenberg)
+and **THEORY** (String Theory). Presets and the chromesthesia map are on both,
 everything keeps playing whichever page is showing, and the window remembers the page you left it on.
 On the Physics page each panel has a live view next to its knobs:
 - **Brownian motion** (Thermodynamics): the particles jiggling in their traps, glowing in the colour of the
@@ -166,7 +202,7 @@ On the Physics page each panel has a live view next to its knobs:
 its shape). It first opens at a size that fits your screen, and remembers the size you choose with the project.
 
 ## Presets
-Pick one of the 175 presets from the menu at the top right of the window (or your DAW's preset menu); the
+Pick one of the 205 presets from the menu at the top right of the window (or your DAW's preset menu); the
 arrows step through them. All presets are level-matched to the dry signal, so switching doesn't
 jump in volume, and none of them change the tuning reference you set on the map.
 
@@ -186,6 +222,10 @@ jump in volume, and none of them change the tuning reference you set on the map.
   superconductor chill and more.
 - **Quantum (15)**: hydrogen, a harmonic ladder, a particle in a box, the Lyman leap, photon rain, a neon sign,
   a laser pump, the quantum Zeno freeze and more.
+- **Heisenberg (15)**: measured in time, measured in pitch, minimum uncertainty, Gabor blur, a Planck storm,
+  squeezed light, an electron microscope, a fuzzy choir and more.
+- **String (15)**: a closed string, the self-dual radius, a T-dual pair, a ten-dimensional superstring,
+  a Kaluza-Klein tower, winding modes, a Calabi-Yau choir, a cosmic string and more.
 - **Init**: every knob at its default.
 
 To change or add presets, edit `tools/presets.py`, then run:
@@ -271,12 +311,12 @@ To try it without a DAW, run the standalone app in the `Standalone/` folder.
 Every engine has unit tests in `tests/` that check timing accuracy, stability at max feedback,
 click-free knob moves, stereo width, and more. The physics panels' tests check the physics against independent derivations (a separate retarded-time
 solver, the textbook lens equations, equipartition and Newton's law of cooling, the chain's dynamical
-matrix, Bose-Einstein statistics, detailed balance and exponential dwell times), so a wrong delay, Doppler
+matrix, Bose-Einstein statistics, detailed balance and exponential dwell times, the Gabor limit, level matching and T-duality), so a wrong delay, Doppler
 shift, temperature, mode or jump rate fails the build. They run automatically on GitHub before every build. To run them yourself
 after building: `ctest --test-dir build -C Release`
 
 The whole-plugin tests (`tests/PluginHostTests.cpp`) run the real plugin at every sample rate from 44.1 to
-192 kHz with block sizes from 1 to 8192 samples, on mono, stereo and mono-to-stereo tracks, through all 175
+192 kHz with block sizes from 1 to 8192 samples, on mono, stereo and mono-to-stereo tracks, through all 205
 presets, random automation of every parameter, save and recall (including projects saved by older
 versions), and the editor. Then they load the built `Thesia.vst3` the way a DAW does and check it again.
 GitHub runs them on Linux; to run them yourself:

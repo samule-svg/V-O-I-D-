@@ -21,7 +21,7 @@ jobs:
       - name: Build and run tests (with memory and undefined-behaviour checks)
         run: |
           for test in ChorusEngineTests ChromaAnalyzerTests HarmonyEngineTests UnisonEngineTests OutputStageTests \
-                      PropagationEngineTests ShapiroEngineTests ThermoEngineTests PhononEngineTests QuantumEngineTests \
+                      PropagationEngineTests ShapiroEngineTests ThermoEngineTests PhononEngineTests QuantumEngineTests HeisenbergEngineTests StringEngineTests \
                       SignalChainTests FactoryPresetTests; do
             g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Wconversion -Werror \
                 -fsanitize=address,undefined -fno-sanitize-recover=all \
@@ -71,6 +71,7 @@ jobs:
             editor.png
             editor-physics.png
             editor-quantum.png
+            editor-theory.png
 
   build:
     needs: test
@@ -128,6 +129,7 @@ jobs:
             ui-preview.png
             ui-preview-physics.png
             ui-preview-quantum.png
+            ui-preview-theory.png
 
       - name: Package
         shell: bash

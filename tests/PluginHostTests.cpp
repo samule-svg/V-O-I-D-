@@ -125,6 +125,10 @@ namespace
         setParam (s, "quantum", 1.0f);  setParam (s, "quantumatom", 2.0f);      setParam (s, "quantumstep", 12.0f);
         setParam (s, "quantumrate", 20.0f); setParam (s, "quantumpump", 100.0f); setParam (s, "quantumphoton", 100.0f);
         setParam (s, "quantummix", 100.0f);
+        setParam (s, "heis", 1.0f);     setParam (s, "heisfocus", 0.0f);        setParam (s, "heisplanck", 30.0f);
+        setParam (s, "heisdensity", 16.0f); setParam (s, "heisspread", 100.0f); setParam (s, "heismix", 100.0f);
+        setParam (s, "string", 1.0f);   setParam (s, "stringtension", 1000.0f); setParam (s, "stringradius", 1.0f);
+        setParam (s, "stringdims", 6.0f); setParam (s, "stringdecay", 5.0f);    setParam (s, "stringmix", 100.0f);
     }
 
     // ------------------------------------------------------------------
@@ -167,6 +171,11 @@ namespace
         check (p.apvts.getRawParameterValue ("thermo")->load() < 0.5f, "Thermodynamics is off by default");
         check (p.apvts.getRawParameterValue ("phonon")->load() < 0.5f && p.apvts.getRawParameterValue ("quantum")->load() < 0.5f,
                "Phonons and Quantum Jumps are off by default");
+        check (p.apvts.getRawParameterValue ("heis")->load() < 0.5f, "Heisenberg is off by default");
+        check (p.apvts.getRawParameterValue ("string")->load() < 0.5f, "String Theory is off by default");
+        auto* focus = p.apvts.getParameter ("heisfocus");
+        check (focus->getText (focus->getValueForText ("Pitch"), 64) == "Pitch" && focus->getText (focus->getValueForText ("Time 70 %"), 64) == "Time 70 %",
+               "Focus reads and types as Time / Pitch");
         auto* life = p.apvts.getParameter ("phononlife");
         check (life->getText (life->getValueForText ("250 ms"), 64) == "250 ms", "typing '250 ms' sets a 250 ms lifetime");
         auto* temp = p.apvts.getParameter ("thermotemp");
@@ -176,7 +185,7 @@ namespace
         check (speed->getText (speed->getValueForText ("water"), 64) == "1481 m/s", "typing 'water' sets 1481 m/s");
         auto* mass = p.apvts.getParameter ("shapiromass");
         check (mass->getText (mass->getValueForText ("1.5k"), 64) == "1.5k suns", "typing '1.5k' sets 1500 suns");
-        check (p.getNumPrograms() == 176, "Init + 175 presets");
+        check (p.getNumPrograms() == 206, "Init + 205 presets");
     }
 
     // ------------------------------------------------------------------
@@ -259,6 +268,36 @@ namespace
             check (p->getPhysicsReadout().thermoParticleK < 5.0f, "and cool to rest at 0 K (" + juce::String (p->getPhysicsReadout().thermoParticleK) + " K)");
         }
         {
+            // T-duality through the whole plugin: radius 0.5 and radius 2 sound the same
+            juce::AudioBuffer<float> outs[2];
+            for (int pass = 0; pass < 2; ++pass)
+            {
+                auto p = makeProcessor (2, 2, sr, 256);
+                setParam (p->apvts, "mix", 0.0f);
+                setParam (p->apvts, "string", 1.0f); setParam (p->apvts, "stringmix", 100.0f);
+                setParam (p->apvts, "stringradius", pass == 0 ? 0.5f : 2.0f); setParam (p->apvts, "stringdims", 3.0f);
+                p->prepareToPlay (sr, 256);
+                juce::Random rng (12);
+                outs[pass].setSize (2, 256 * 100);
+                juce::AudioBuffer<float> buf (2, 256);
+                juce::MidiBuffer midi;
+                for (int pos = 0; pos < 256 * 100; pos += 256)
+                {
+                    for (int c = 0; c < 2; ++c)
+                        for (int i = 0; i < 256; ++i)
+                            buf.setSample (c, i, rng.nextFloat() - 0.5f);
+                    p->processBlock (buf, midi);
+                    for (int c = 0; c < 2; ++c)
+                        outs[pass].copyFrom (c, pos, buf, c, 0, 256);
+                }
+            }
+            float worst = 0.0f;
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < 256 * 100; ++i)
+                    worst = juce::jmax (worst, std::abs (outs[0].getSample (c, i) - outs[1].getSample (c, i)));
+            check (worst < 1.0e-5f, "T-duality: radius 0.5 and radius 2 sound the same in the plugin (difference " + juce::String (worst) + ")");
+        }
+        {
             // Both new panels on but at Mix 0 %: the plugin sounds exactly as without them
             constexpr int total = 256 * 200;   // a whole number of blocks
             juce::AudioBuffer<float> outs[2];
@@ -271,6 +310,8 @@ namespace
                 setParam (p->apvts, "phonon", pass == 1 ? 1.0f : 0.0f);      setParam (p->apvts, "phononmix", 0.0f);
                 setParam (p->apvts, "quantum", pass == 1 ? 1.0f : 0.0f);     setParam (p->apvts, "quantummix", 0.0f);
                 setParam (p->apvts, "quantumphoton", 0.0f);
+                setParam (p->apvts, "heis", pass == 1 ? 1.0f : 0.0f);        setParam (p->apvts, "heismix", 0.0f);
+                setParam (p->apvts, "string", pass == 1 ? 1.0f : 0.0f);      setParam (p->apvts, "stringmix", 0.0f);
                 p->prepareToPlay (sr, 256);
                 juce::Random rng (4);
                 outs[pass].setSize (2, total);
@@ -296,7 +337,7 @@ namespace
     // ------------------------------------------------------------------
     void testPresets()
     {
-        section ("Init and all 175 presets");
+        section ("Init and all 205 presets");
         juce::Random rng (2);
         auto p = makeProcessor (2, 2, 48000.0, 512);
         std::set<juce::String> names;
@@ -359,7 +400,13 @@ namespace
         check (st.peak <= 0.0f, "pure silence in gives pure silence out (peak " + juce::String (st.peak) + ")");
 
         const double tail = p->getTailLengthSeconds();
-        std::cout << "  reported tail: " << tail << " s" << std::endl;
+        std::cout << "  reported tail: " << tail << " s (everything on, at its longest)" << std::endl;
+        check (std::abs (tail - ChorusAudioProcessor::maxTailSeconds()) < 1.0e-6, "with everything on at max, the tail is the longest one");
+        {
+            ChorusAudioProcessor plain;
+            check (std::abs (plain.getTailLengthSeconds() - (ChorusEngine::tailSeconds() + 0.1)) < 1.0e-6,
+                   "with the physics panels off, the tail is just the chorus's (" + juce::String (plain.getTailLengthSeconds()) + " s)");
+        }
         run (*p, 2, 48000.0, 512, 2.0, 2.0, rng);
         run (*p, 2, 48000.0, 512, tail, 0.0, rng);
         st = run (*p, 2, 48000.0, 512, 1.0, 0.0, rng);
@@ -411,7 +458,9 @@ namespace
                                   "shapiro", "shapiromass", "shapiroimpact", "shapirorate", "shapirolens", "shapiromix",
                                   "thermo", "thermotemp", "thermodamping", "thermospring", "thermoparticles", "thermomix",
                                   "phonon", "phonontop", "phononratio", "phonontemp", "phononlife", "phononmix",
-                                  "quantum", "quantumatom", "quantumstep", "quantumrate", "quantumpump", "quantumphoton", "quantummix" })
+                                  "quantum", "quantumatom", "quantumstep", "quantumrate", "quantumpump", "quantumphoton", "quantummix",
+                                  "heis", "heisfocus", "heisplanck", "heisdensity", "heisspread", "heismix",
+                                  "string", "stringtension", "stringradius", "stringdims", "stringdecay", "stringmix" })
                     if (auto* child = xml->getChildByAttribute ("id", id))
                         xml->removeChildElement (child, true);
                 juce::MemoryBlock old;
@@ -422,7 +471,9 @@ namespace
                        && c.apvts.getRawParameterValue ("shapiro")->load() < 0.5f
                        && c.apvts.getRawParameterValue ("thermo")->load() < 0.5f
                        && c.apvts.getRawParameterValue ("phonon")->load() < 0.5f
-                       && c.apvts.getRawParameterValue ("quantum")->load() < 0.5f, "an older project opens with the new panels off");
+                       && c.apvts.getRawParameterValue ("quantum")->load() < 0.5f
+                       && c.apvts.getRawParameterValue ("heis")->load() < 0.5f
+                       && c.apvts.getRawParameterValue ("string")->load() < 0.5f, "an older project opens with the new panels off");
                 check (sameSetting (*a.apvts.getParameter ("rate"), *c.apvts.getParameter ("rate"))
                        && sameSetting (*a.apvts.getParameter ("unisonvoices"), *c.apvts.getParameter ("unisonvoices")),
                        "an older project keeps its own settings");
@@ -480,8 +531,11 @@ namespace
             check (visibleSlider ("TEMPERATURE") && visibleSlider ("DISTANCE") && visibleSlider ("MASS") && ! visibleSlider ("DEPTH")
                    && ! visibleSlider ("PHOTON"), "Physics page shows Thermodynamics, Propagation and Shapiro, hides the rest");
             body.setPage (ThesiaBody::quantumPage);
-            check (visibleSlider ("MASS RATIO") && visibleSlider ("PHOTON") && ! visibleSlider ("DISTANCE") && ! visibleSlider ("DEPTH"),
-                   "Quantum page shows Phonons and Quantum Jumps, hides the rest");
+            check (visibleSlider ("MASS RATIO") && visibleSlider ("PHOTON") && visibleSlider ("PLANCK") && ! visibleSlider ("DISTANCE")
+                   && ! visibleSlider ("DEPTH") && ! visibleSlider ("TENSION"), "Quantum page shows Phonons, Quantum Jumps and Heisenberg, hides the rest");
+            body.setPage (ThesiaBody::theoryPage);
+            check (visibleSlider ("TENSION") && visibleSlider ("DIMENSIONS") && ! visibleSlider ("PLANCK") && ! visibleSlider ("DEPTH"),
+                   "Theory page shows String Theory, hides the rest");
             body.setPage (ThesiaBody::physicsPage);
             check (p->getUiPage() == ThesiaBody::physicsPage, "the page is stored with the project");
             delete ed;
@@ -490,11 +544,11 @@ namespace
             again->getBody().setPage (ThesiaBody::soundPage);
             delete again;
         }
-        for (int round = 0; round < 6; ++round)
+        for (int round = 0; round < 8; ++round)
         {
             std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
             ed->setSize (W, H);
-            const int pageShown = round % 3;   // rounds go through the three pages, twice
+            const int pageShown = round % 4;   // rounds go through the four pages, twice
             dynamic_cast<ChorusAudioProcessorEditor&> (*ed).getBody().setPage (pageShown);
             check (ed->getWidth() == W && ed->getHeight() == H, "full size " + juce::String (W) + " x " + juce::String (H) + " (got "
                    + juce::String (ed->getWidth()) + " x " + juce::String (ed->getHeight()) + ")");
@@ -522,23 +576,23 @@ namespace
             for (size_t a = 0; a < controls.size(); ++a)
                 for (size_t b = a + 1; b < controls.size(); ++b)
                     overlaps += controls[a].intersects (controls[b]);
-            if (round < 3)
-                std::cout << "  " << (pageShown == 0 ? "Sound" : pageShown == 1 ? "Physics" : "Quantum") << " page: "
+            if (round < 4)
+                std::cout << "  " << (pageShown == 0 ? "Sound" : pageShown == 1 ? "Physics" : pageShown == 2 ? "Quantum" : "Theory") << " page: "
                           << controls.size() << " knobs and switches" << std::endl;
             check (overlaps == 0, "no controls overlap (" + juce::String (overlaps) + ")");
 
             // Presets while the window is open (the knobs must follow)
-            p->setCurrentProgram (101 + round * 14);   // 101 .. 171: the physics and quantum presets
+            p->setCurrentProgram (101 + round * 14);   // 101 .. 199: the physics, quantum and string presets
             juce::Random rng (8);
             run (*p, 2, 48000.0, 512, 1.0, 1.0, rng, 0.3f);
             for (int i = 0; i < 5; ++i)
                 juce::MessageManager::getInstance()->runDispatchLoopUntil (40);
             auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
             check (img.isValid(), "editor paints");
-            if (round >= 3 && snapshot != juce::File())
+            if (round >= 4 && snapshot != juce::File())
             {
                 const auto file = pageShown == 0 ? snapshot
-                                : snapshot.getSiblingFile (snapshot.getFileNameWithoutExtension() + (pageShown == 1 ? "-physics" : "-quantum")
+                                : snapshot.getSiblingFile (snapshot.getFileNameWithoutExtension() + (pageShown == 1 ? "-physics" : pageShown == 2 ? "-quantum" : "-theory")
                                                            + snapshot.getFileExtension());
                 file.deleteFile();
                 juce::FileOutputStream out (file);
@@ -572,21 +626,22 @@ namespace
 
         std::cout << "  " << inst->getParameters().size() << " parameters visible to the host" << std::endl;
         check (inst->getParameters().size() >= ParamInfo::count, "host sees every parameter");
-        check (inst->getTailLengthSeconds() > PropagationEngine::maxDelaySeconds(), "reports the long echo tail");
-        check (inst->getNumPrograms() == 176, "host sees Init + 175 presets");
+        check (inst->getTailLengthSeconds() > 0.0, "reports a tail");
+        check (inst->getNumPrograms() == 206, "host sees Init + 205 presets");
 
         // Turn the new panels on through the host, like automation would
         int found = 0;
         for (auto* prm : inst->getParameters())
         {
             const auto name = prm->getName (64);
-            if (name == "Propagation" || name == "Shapiro" || name == "Thermodynamics" || name == "Phonons" || name == "Quantum Jumps")
+            if (name == "Propagation" || name == "Shapiro" || name == "Thermodynamics" || name == "Phonons" || name == "Quantum Jumps"
+                || name == "Heisenberg" || name == "String Theory")
             {
                 prm->setValueNotifyingHost (1.0f);
                 ++found;
             }
         }
-        check (found == 5, "host finds the five physics switches by name");
+        check (found == 7, "host finds the seven physics switches by name");
 
         juce::Random rng (9);
         for (double sr : { 44100.0, 48000.0, 96000.0 })

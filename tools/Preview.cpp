@@ -120,6 +120,8 @@ int main (int argc, char* argv[])
     set ("phonon", 1.0f);            // and the Quantum page's two panels
     set ("quantum", 1.0f);
     set ("quantumrate", 6.0f);       // lively enough to show some jumps
+    set ("heis", 1.0f);
+    set ("string", 1.0f);
 
     processor.prepareToPlay (sampleRate, blockSize);
     std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
@@ -162,7 +164,7 @@ int main (int argc, char* argv[])
         juce::MessageManager::getInstance()->runDispatchLoopUntil (33);
     }
 
-    // One screenshot per page: out.png (Sound), out-physics.png and out-quantum.png
+    // One screenshot per page: out.png (Sound), out-physics.png, out-quantum.png and out-theory.png
     auto* window = dynamic_cast<ChorusAudioProcessorEditor*> (editor.get());
     if (window == nullptr)
     {
@@ -170,7 +172,7 @@ int main (int argc, char* argv[])
         return 1;
     }
     const juce::File first (juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
-    for (int page : { (int) ThesiaBody::soundPage, (int) ThesiaBody::physicsPage, (int) ThesiaBody::quantumPage })
+    for (int page : { (int) ThesiaBody::soundPage, (int) ThesiaBody::physicsPage, (int) ThesiaBody::quantumPage, (int) ThesiaBody::theoryPage })
     {
         window->getBody().setPage (page);
         for (int i = 0; i < 60; ++i)   // two more seconds of the chords, so the views have moving content
@@ -190,7 +192,7 @@ int main (int argc, char* argv[])
         }
         const auto shot = editor->createComponentSnapshot (editor->getLocalBounds(), true, 2.0f);
         const auto out = page == ThesiaBody::soundPage ? first
-                       : first.getSiblingFile (first.getFileNameWithoutExtension() + (page == ThesiaBody::physicsPage ? "-physics" : "-quantum")
+                       : first.getSiblingFile (first.getFileNameWithoutExtension() + (page == ThesiaBody::physicsPage ? "-physics" : page == ThesiaBody::quantumPage ? "-quantum" : "-theory")
                                                + first.getFileExtension());
         out.deleteFile();
         juce::FileOutputStream stream (out);

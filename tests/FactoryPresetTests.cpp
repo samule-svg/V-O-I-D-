@@ -1,4 +1,4 @@
-// Checks all 175 factory presets: valid, in range, distinct, actually using the
+// Checks all 205 factory presets: valid, in range, distinct, actually using the
 // sections they claim, stable, and level-matched to the dry signal. No JUCE needed.
 
 #include "ParamInfo.h"
@@ -35,8 +35,9 @@ int main()
     const auto& list = factoryPresets();
     const auto def = defaults();
 
-    std::puts ("there are 50 Harmony, 50 Full and 15 each of Propagation, Shapiro, Thermodynamics, Phonons and Quantum presets");
-    int harmonyCount = 0, fullCount = 0, propagationCount = 0, shapiroCount = 0, thermoCount = 0, phononCount = 0, quantumCount = 0;
+    std::puts ("there are 50 Harmony, 50 Full and 15 each of Propagation, Shapiro, Thermodynamics, Phonons, Quantum, Heisenberg and String presets");
+    int harmonyCount = 0, fullCount = 0, propagationCount = 0, shapiroCount = 0, thermoCount = 0, phononCount = 0, quantumCount = 0,
+        heisCount = 0, stringCount = 0;
     std::set<std::string> names;
     for (const auto& p : list)
     {
@@ -48,19 +49,21 @@ int main()
         thermoCount += cat == "Thermodynamics";
         phononCount += cat == "Phonons";
         quantumCount += cat == "Quantum";
+        heisCount += cat == "Heisenberg";
+        stringCount += cat == "String";
         CHECK (cat == "Harmony" || cat == "Full" || cat == "Propagation" || cat == "Shapiro" || cat == "Thermodynamics"
-               || cat == "Phonons" || cat == "Quantum",
+               || cat == "Phonons" || cat == "Quantum" || cat == "Heisenberg" || cat == "String",
                std::string (p.name) + ": unknown category " + cat);
         CHECK (names.insert (p.name).second, std::string ("duplicate name: ") + p.name);
         CHECK (std::string (p.name).size() <= 24, std::string (p.name) + ": name too long for the menu");
     }
     CHECK (harmonyCount == 50 && fullCount == 50 && propagationCount == 15 && shapiroCount == 15 && thermoCount == 15
-           && phononCount == 15 && quantumCount == 15,
+           && phononCount == 15 && quantumCount == 15 && heisCount == 15 && stringCount == 15,
            "counts: " + std::to_string (harmonyCount) + " harmony, " + std::to_string (fullCount) + " full, "
            + std::to_string (propagationCount) + " propagation, " + std::to_string (shapiroCount) + " shapiro, "
            + std::to_string (thermoCount) + " thermodynamics, " + std::to_string (phononCount) + " phonons, "
-           + std::to_string (quantumCount) + " quantum");
-    CHECK (list.size() == 175, "175 presets in all");
+           + std::to_string (quantumCount) + " quantum, " + std::to_string (heisCount) + " heisenberg, " + std::to_string (stringCount) + " string");
+    CHECK (list.size() == 205, "205 presets in all");
 
     std::puts ("every value names a real parameter and sits inside its range");
     for (const auto& p : list)
@@ -74,9 +77,26 @@ int main()
             CHECK (pv.value >= s.min && pv.value <= s.max, where + " = " + std::to_string (pv.value) + " out of range");
             CHECK (i != reference, where + ": presets must not change the tuning reference");
             if (i == harmony || i == unison || i == harmonyinterval || i == unisonvoices || i == propagation || i == shapiro
-                || i == thermo || i == thermoparticles || i == phonon || i == quantum || i == quantumatom)
+                || i == thermo || i == thermoparticles || i == phonon || i == quantum || i == quantumatom || i == heis || i == string || i == stringdims)
                 CHECK (std::abs (pv.value - std::round (pv.value)) < 1.0e-6f, where + " must be a whole number");
         }
+
+    std::puts ("T-Dual Pair A and B are different settings that sound exactly alike (T-duality)");
+    {
+        const FactoryPreset* a = nullptr; const FactoryPreset* b = nullptr;
+        for (const auto& p : list) { if (std::string (p.name) == "T-Dual Pair A") a = &p; if (std::string (p.name) == "T-Dual Pair B") b = &p; }
+        CHECK (a != nullptr && b != nullptr, "both presets exist");
+        if (a != nullptr && b != nullptr)
+        {
+            const auto va = valuesOf (*a), vb = valuesOf (*b);
+            CHECK (std::abs (va[stringradius] * vb[stringradius] - 1.0f) < 1.0e-6f, "their radii are each other's inverse");
+            const auto input = TestSignal::guitarChords (48000.0, 2.0);
+            const auto oa = TestSignal::render (va, input, 48000.0), ob = TestSignal::render (vb, input, 48000.0);
+            float worst = 0.0f;
+            for (size_t i = 0; i < oa.l.size(); ++i) worst = std::max ({ worst, std::abs (oa.l[i] - ob.l[i]), std::abs (oa.r[i] - ob.r[i]) });
+            CHECK (worst < 1.0e-5f, "and they sound the same (largest difference " + std::to_string (worst) + ")");
+        }
+    }
 
     std::puts ("no two presets are identical");
     for (size_t a = 0; a < list.size(); ++a)
@@ -144,11 +164,16 @@ int main()
         // Each of the newer panels is used only by its own presets
         CHECK ((v[phonon] >= 0.5f) == (cat == "Phonons"), std::string (p.name) + ": Phonons on exactly in Phonons presets");
         CHECK ((v[quantum] >= 0.5f) == (cat == "Quantum"), std::string (p.name) + ": Quantum Jumps on exactly in Quantum presets");
+        CHECK ((v[heis] >= 0.5f) == (cat == "Heisenberg"), std::string (p.name) + ": Heisenberg on exactly in Heisenberg presets");
+        if (cat == "Heisenberg") CHECK (v[heismix] > 0.0f, std::string (p.name) + ": heisenberg is silent");
+        CHECK ((v[string] >= 0.5f) == (cat == "String"), std::string (p.name) + ": String Theory on exactly in String presets");
+        if (cat == "String") CHECK (v[stringmix] > 0.0f, std::string (p.name) + ": the string is silent");
         if (cat == "Phonons") CHECK (v[phononmix] > 0.0f, std::string (p.name) + ": phonons are silent");
         if (cat == "Quantum") CHECK (v[quantummix] > 0.0f || v[quantumphoton] > 0.0f, std::string (p.name) + ": quantum jumps are silent");
-        if (cat == "Phonons" || cat == "Quantum")
+        if (cat == "Phonons" || cat == "Quantum" || cat == "Heisenberg" || cat == "String")
             CHECK (v[propagation] < 0.5f && v[shapiro] < 0.5f && v[thermo] < 0.5f, std::string (p.name) + ": keep the panels separate");
-        if (cat != "Propagation" && cat != "Shapiro" && cat != "Thermodynamics" && cat != "Phonons" && cat != "Quantum")
+        if (cat != "Propagation" && cat != "Shapiro" && cat != "Thermodynamics" && cat != "Phonons" && cat != "Quantum"
+            && cat != "Heisenberg" && cat != "String")
             CHECK (v[propagation] < 0.5f && v[shapiro] < 0.5f, std::string (p.name) + ": older presets keep the new panels off");
 
         // The level is measured from 1 s on, so every delayed sound must arrive well before that

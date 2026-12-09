@@ -46,7 +46,7 @@ namespace TestSignal
         return 10.0 * std::log10 (sum / (double) count + 1.0e-20);
     }
 
-    // The plugin's chain: Harmony -> Unison -> Chorus -> Thermodynamics -> Phonons -> Quantum Jumps -> Propagation -> Shapiro -> global Mix / Master
+    // The plugin's chain: Harmony -> Unison -> Chorus -> Thermodynamics -> Phonons -> Quantum Jumps -> Heisenberg -> String Theory -> Propagation -> Shapiro -> global Mix / Master
     inline Stereo render (const ParamInfo::Values& v, const Stereo& input, double sr, int block = 512)
     {
         HarmonyEngine harmony; UnisonEngine unison; ChorusEngine chorus; OutputStage output;
@@ -59,6 +59,10 @@ namespace TestSignal
         PhononEngine phonons; QuantumEngine quantum;
         phonons.setParams (ParamInfo::phononParams (v));          phonons.prepare (sr, 2);
         quantum.setParams (ParamInfo::quantumParams (v));         quantum.prepare (sr, 2);
+        HeisenbergEngine heisenberg;
+        heisenberg.setParams (ParamInfo::heisenbergParams (v));   heisenberg.prepare (sr, 2);
+        StringEngine strings;
+        strings.setParams (ParamInfo::stringParams (v));          strings.prepare (sr, 2);
         propagation.setParams (ParamInfo::propagationParams (v)); propagation.prepare (sr, 2);
         shapiro.setParams (ParamInfo::shapiroParams (v));         shapiro.prepare (sr, 2);
 
@@ -74,6 +78,8 @@ namespace TestSignal
             thermo.process (p, 2, n);
             phonons.process (p, 2, n);
             quantum.process (p, 2, n);
+            heisenberg.process (p, 2, n);
+            strings.process (p, 2, n);
             propagation.process (p, 2, n);
             shapiro.process (p, 2, n);
             output.process (p, d, 2, n);

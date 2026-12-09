@@ -18,6 +18,8 @@ namespace Palette
     const juce::Colour thermo      (0xffff7a45);   // ember orange
     const juce::Colour phonon      (0xff4db6ac);   // teal
     const juce::Colour quantum     (0xff8c9eff);   // indigo
+    const juce::Colour heisenberg  (0xffffe082);   // pale gold
+    const juce::Colour strings     (0xff80deea);   // pale cyan
 }
 
 // ---- Look and feel ------------------------------------------------------------
@@ -127,7 +129,9 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
     : unisonOn ("Unison On", Palette::unison),
       propagationOn ("Propagation On", Palette::propagation), shapiroOn ("Shapiro On", Palette::shapiro),
       thermoOn ("Thermodynamics On", Palette::thermo), phononOn ("Phonons On", Palette::phonon),
-      quantumOn ("Quantum Jumps On", Palette::quantum), dispersionView (p), levelView (p),
+      quantumOn ("Quantum Jumps On", Palette::quantum), heisOn ("Heisenberg On", Palette::heisenberg),
+      stringOn ("String Theory On", Palette::strings),
+      stringView (p), uncertaintyView (p), dispersionView (p), levelView (p),
       particleView (p), propagationView (p), lensView (p),
       chromaMap (p), harmonyPanel (p), processorRef (p)
 {
@@ -136,7 +140,7 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
     struct Spec { const char* id; const char* name; juce::Colour accent; bool bipolar; };
     const auto mod = Palette::modulation, tone = Palette::tone, uni = Palette::unison, out = Palette::output;
     const auto prop = Palette::propagation, shap = Palette::shapiro, heat = Palette::thermo;
-    const auto phon = Palette::phonon, quan = Palette::quantum;
+    const auto phon = Palette::phonon, quan = Palette::quantum, heis = Palette::heisenberg, strg = Palette::strings;
     const std::array<Spec, totalKnobs> specs {{
         { "rate", "Rate", mod, false },       { "depth", "Depth", mod, false },
         { "delay", "Delay", mod, false },     { "feedback", "Feedback", mod, true },
@@ -161,7 +165,13 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
         { "phononmix", "Mix", phon, false },
         { "quantumstep", "Step", quan, false },      { "quantumrate", "Rate", quan, false },
         { "quantumpump", "Pump", quan, false },      { "quantumphoton", "Photon", quan, false },
-        { "quantummix", "Mix", quan, false }
+        { "quantummix", "Mix", quan, false },
+        { "heisfocus", "Focus", heis, true },        { "heisplanck", "Planck", heis, false },
+        { "heisdensity", "Density", heis, false },   { "heisspread", "Spread", heis, false },
+        { "heismix", "Mix", heis, false },
+        { "stringtension", "Tension", strg, false },  { "stringradius", "Radius", strg, false },
+        { "stringdims", "Dimensions", strg, false },  { "stringdecay", "Decay", strg, false },
+        { "stringmix", "Mix", strg, false }
     }};
 
     for (size_t i = 0; i < knobs.size(); ++i)
@@ -207,6 +217,12 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
     phononOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, "phonon", phononOn);
     addAndMakeVisible (quantumOn);
     quantumOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, "quantum", quantumOn);
+    addAndMakeVisible (heisOn);
+    heisOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, "heis", heisOn);
+    addAndMakeVisible (uncertaintyView);
+    addAndMakeVisible (stringOn);
+    stringOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, "string", stringOn);
+    addAndMakeVisible (stringView);
     addAndMakeVisible (dispersionView);
     addAndMakeVisible (levelView);
     atomBox.addItemList ({ "Oscillator", "Hydrogen", "Box" }, 1);
@@ -215,7 +231,7 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
     atomAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.apvts, "quantumatom", atomBox);
 
     // Page tabs (header, centre)
-    for (auto* tab : { &soundTab, &physicsTab, &quantumTab })
+    for (auto* tab : { &soundTab, &physicsTab, &quantumTab, &theoryTab })
     {
         tab->setClickingTogglesState (true);
         tab->setRadioGroupId (1);
@@ -231,8 +247,10 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
     physicsTab.setTooltip ("Thermodynamics, Propagation, Shapiro Delay");
     soundTab.onClick = [this] { if (soundTab.getToggleState()) setPage (soundPage); };
     physicsTab.onClick = [this] { if (physicsTab.getToggleState()) setPage (physicsPage); };
-    quantumTab.setTooltip ("Phonons, Quantum Jumps");
+    quantumTab.setTooltip ("Phonons, Quantum Jumps, Heisenberg");
     quantumTab.onClick = [this] { if (quantumTab.getToggleState()) setPage (quantumPage); };
+    theoryTab.setTooltip ("String Theory");
+    theoryTab.onClick = [this] { if (theoryTab.getToggleState()) setPage (theoryPage); };
 
     // Preset browser: Init, then the presets grouped by category
     presetBox.setTextWhenNothingSelected ("Presets");
@@ -272,7 +290,11 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
 void ThesiaBody::setPage (int newPage)
 {
     page = juce::jlimit (0, numPages - 1, newPage);
-    auto pageOfKnob = [] (int i) { return i < soundPageKnobs ? soundPage : i < soundPageKnobs + physicsPageKnobs ? physicsPage : quantumPage; };
+    auto pageOfKnob = [] (int i)
+    {
+        return i < soundPageKnobs ? soundPage : i < soundPageKnobs + physicsPageKnobs ? physicsPage
+             : i < soundPageKnobs + physicsPageKnobs + quantumPageKnobs ? quantumPage : theoryPage;
+    };
     for (int i = 0; i < totalKnobs; ++i)
     {
         const bool show = pageOfKnob (i) == page;
@@ -285,12 +307,16 @@ void ThesiaBody::setPage (int newPage)
                                 (juce::Component*) &particleView, (juce::Component*) &propagationView, (juce::Component*) &lensView })
         c->setVisible (page == physicsPage);
     for (juce::Component* c : { (juce::Component*) &phononOn, (juce::Component*) &quantumOn, (juce::Component*) &atomBox,
-                                (juce::Component*) &dispersionView, (juce::Component*) &levelView })
+                                (juce::Component*) &dispersionView, (juce::Component*) &levelView,
+                                (juce::Component*) &heisOn, (juce::Component*) &uncertaintyView })
         c->setVisible (page == quantumPage);
+    stringOn.setVisible (page == theoryPage);
+    stringView.setVisible (page == theoryPage);
 
     soundTab.setToggleState (page == soundPage, juce::dontSendNotification);
     physicsTab.setToggleState (page == physicsPage, juce::dontSendNotification);
     quantumTab.setToggleState (page == quantumPage, juce::dontSendNotification);
+    theoryTab.setToggleState (page == theoryPage, juce::dontSendNotification);
     if (processorRef.getUiPage() != page)
         processorRef.setUiPage (page);
     repaint();
@@ -322,8 +348,16 @@ void ThesiaBody::timerCallback()
         repaint (thermoReadoutArea);
     if (processorRef.getQuantumScene().jumps != shownJumps)
         repaint (quantumReadoutArea);
+    if (page == theoryPage)
+    {
+        repaint (stringReadoutArea);
+        repaint (dualityArea);
+    }
     if (page == quantumPage)
-        repaint (phononReadoutArea);   // cheap: one line of text
+    {
+        repaint (phononReadoutArea);   // cheap: one line of text each
+        repaint (heisReadoutArea);
+    }
 }
 
 ThesiaBody::~ThesiaBody()
@@ -409,10 +443,49 @@ void ThesiaBody::paint (juce::Graphics& g)
     };
     auto ms = [] (float v) { return v < 100.0f ? juce::String (v, 1) + " ms" : juce::String (juce::roundToInt (v)) + " ms"; };
 
+    if (page == theoryPage)
+    {
+        section (stringArea, "STRING THEORY", Palette::strings);
+        const auto sc = processorRef.getStringScene();
+        const float R = processorRef.apvts.getRawParameterValue ("stringradius")->load();
+        const int dims = juce::roundToInt (processorRef.apvts.getRawParameterValue ("stringdims")->load());
+        int ringing = 0;
+        for (float hz : sc.hz) ringing += hz > 0.0f;
+        const int massless = StringEngine::masslessStates (R, dims), atOne = StringEngine::masslessStates (1.0, dims);
+        readout (stringReadoutArea,
+                 juce::String (ringing) + " notes  |  massless states: " + juce::String (massless)
+                     + (std::abs (R - 1.0f) < 1.0e-3f ? juce::String (" (self-dual radius)") : " (" + juce::String (atOne) + " at R = 1)"),
+                 stringOn.getToggleState());
+
+        // T-duality, spelled out under the knobs
+        auto text = dualityArea.toFloat();
+        g.setColour (Palette::strings.withAlpha (stringOn.getToggleState() ? 0.9f : 0.45f));
+        g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+        g.drawText ("T-DUALITY", text.removeFromTop (18.0f), juce::Justification::centredLeft);
+        g.setColour (Palette::textDim);
+        g.setFont (juce::FontOptions (12.0f));
+        const juce::String lines = "Radius " + juce::String (R, 3) + " sounds exactly like radius " + juce::String (1.0f / R, 3)
+            + ": momentum around the extra dimensions and winding around them swap places, and nothing changes.\n"
+              "At the self-dual radius R = 1, extra states become massless and drop out of the sound.";
+        g.drawFittedText (lines, text.toNearestInt(), juce::Justification::topLeft, 4, 1.0f);
+        return;
+    }
+
     if (page == quantumPage)
     {
         section (phononArea, "PHONONS", Palette::phonon);
         section (quantumArea, "QUANTUM JUMPS", Palette::quantum);
+        section (heisArea, "HEISENBERG", Palette::heisenberg);
+        {
+            const float focus = processorRef.apvts.getRawParameterValue ("heisfocus")->load() * 0.01f;
+            const float planck = processorRef.apvts.getRawParameterValue ("heisplanck")->load();
+            const double dt = HeisenbergEngine::timeSpread (focus, planck), dv = HeisenbergEngine::speedSpread (focus, planck);
+            readout (heisReadoutArea,
+                     "time spread " + (dt < 0.01 ? juce::String (dt * 1000.0, 2) : juce::String (dt * 1000.0, 1)) + " ms  |  pitch spread "
+                         + juce::String (juce::roundToInt (1200.0 * std::log2 (1.0 + dv))) + " cents  |  product "
+                         + juce::String (planck, 1) + " x hbar/2",
+                     heisOn.getToggleState());
+        }
 
         const auto ph = processorRef.getPhononScene();
         const double lo = PhononEngine::gapLow (ph.topHz, ph.massRatio), hi = PhononEngine::gapHigh (ph.topHz, ph.massRatio);
@@ -475,14 +548,17 @@ void ThesiaBody::resized()
         row.removeFromLeft (6);
         presetBox.setBounds (row);
 
-        // Page tabs, centred between the logo and the preset browser
-        auto tabs = headerArea.withTrimmedBottom (6).withSizeKeepingCentre (318, 30)
-                              .withX (headerArea.getX() + (headerArea.getWidth() - 318) / 2 - 30);
-        soundTab.setBounds (tabs.removeFromLeft (102));
+        // Page tabs in the gap between the logo (left) and the preset browser (right, 360 wide)
+        const int gapLeft = headerArea.getX() + 226, gapRight = headerArea.getRight() - 360 - 12;
+        auto tabs = headerArea.withTrimmedBottom (6).withSizeKeepingCentre (384, 30)
+                              .withX (gapLeft + juce::jmax (0, (gapRight - gapLeft - 384) / 2));
+        soundTab.setBounds (tabs.removeFromLeft (91));
         tabs.removeFromLeft (6);
-        physicsTab.setBounds (tabs.removeFromLeft (102));
+        physicsTab.setBounds (tabs.removeFromLeft (91));
         tabs.removeFromLeft (6);
-        quantumTab.setBounds (tabs);
+        quantumTab.setBounds (tabs.removeFromLeft (91));
+        tabs.removeFromLeft (6);
+        theoryTab.setBounds (tabs);
     }
     area.removeFromTop (12);
     const auto pageArea = area.withHeight (138 * 3 + 10 * 2);   // both pages share this space
@@ -520,15 +596,22 @@ void ThesiaBody::resized()
     placeSwitch (shapiroOn, shapiroArea);
     placeSwitch (thermoOn, thermoArea);
 
-    // Quantum page: two taller rows, so the views have room
+    // Quantum page: three rows, like the Physics page
     {
         auto rows = pageArea;
-        phononArea = rows.removeFromTop ((rows.getHeight() - 10) / 2);
+        phononArea = rows.removeFromTop (138);
         rows.removeFromTop (10);
-        quantumArea = rows;
+        quantumArea = rows.removeFromTop (138);
+        rows.removeFromTop (10);
+        heisArea = rows.removeFromTop (138);
     }
     placeSwitch (phononOn, phononArea);
     placeSwitch (quantumOn, quantumArea);
+    placeSwitch (heisOn, heisArea);
+
+    // Theory page: one tall panel; knobs and the T-duality note on the left, a large view on the right
+    stringArea = pageArea;
+    placeSwitch (stringOn, stringArea);
     atomBox.setBounds (quantumArea.getRight() - 14 - 76 - 10 - 120, quantumArea.getY() + 3, 120, 20);
     // Readouts sit in the title row, between the title and the On switch
     auto readoutIn = [] (juce::Rectangle<int> panel)
@@ -540,6 +623,8 @@ void ThesiaBody::resized()
     thermoReadoutArea = readoutIn (thermoArea);
     phononReadoutArea = readoutIn (phononArea);
     quantumReadoutArea = readoutIn (quantumArea).withTrimmedRight (130);
+    heisReadoutArea = readoutIn (heisArea);
+    stringReadoutArea = readoutIn (stringArea);
     auto viewIn = [knobPart] (juce::Rectangle<int> panel)
     {
         return panel.withTrimmedLeft (knobPart + 10).withTrimmedRight (14).withTrimmedTop (28).withTrimmedBottom (10);
@@ -549,6 +634,8 @@ void ThesiaBody::resized()
     lensView.setBounds (viewIn (shapiroArea));
     dispersionView.setBounds (viewIn (phononArea));
     levelView.setBounds (viewIn (quantumArea));
+    uncertaintyView.setBounds (viewIn (heisArea));
+    stringView.setBounds (viewIn (stringArea));
 
     unisonOn.setBounds (unisonArea.getRight() - 14 - 76, unisonArea.getY() + 3, 76, 20);
     harmonyPanel.setBounds (harmonyArea.reduced (14, 0).withTrimmedTop (28).withTrimmedBottom (10));
@@ -600,14 +687,15 @@ void ThesiaBody::resized()
     layoutPanel (shapiroArea.withWidth (knobPart), firstPhysics + (size_t) propagationKnobs, shapiroKnobs);
     layoutPanel (thermoArea.withWidth (knobPart), firstPhysics + (size_t) (propagationKnobs + shapiroKnobs), thermoKnobs);
 
-    // Quantum page: the knob row keeps its usual size, centred in the taller panel below the title
     const size_t firstQuantum = (size_t) (soundPageKnobs + physicsPageKnobs);
-    auto knobRowIn = [knobPart] (juce::Rectangle<int> panel)
-    {
-        return panel.withWidth (knobPart).withTrimmedTop ((panel.getHeight() - 138) / 2).withHeight (138);
-    };
-    layoutPanel (knobRowIn (phononArea), firstQuantum, phononKnobs);
-    layoutPanel (knobRowIn (quantumArea), firstQuantum + (size_t) phononKnobs, quantumKnobs);
+    layoutPanel (phononArea.withWidth (knobPart), firstQuantum, phononKnobs);
+    layoutPanel (quantumArea.withWidth (knobPart), firstQuantum + (size_t) phononKnobs, quantumKnobs);
+    layoutPanel (heisArea.withWidth (knobPart), firstQuantum + (size_t) (phononKnobs + quantumKnobs), heisKnobs);
+
+    const auto stringKnobRow = stringArea.withWidth (knobPart).withY (stringArea.getY() + 40).withHeight (138);
+    layoutPanel (stringKnobRow, firstQuantum + (size_t) quantumPageKnobs, stringKnobs);
+    dualityArea = stringArea.withWidth (knobPart).withY (stringKnobRow.getBottom() + 30)
+                            .withBottom (stringArea.getBottom() - 20).reduced (22, 0);
 }
 
 // ---- Thermodynamics particle view --------------------------------------------
@@ -1025,4 +1113,305 @@ void LevelView::paint (juce::Graphics& g)
     g.fillEllipse (juce::Rectangle<float> (14.0f, 14.0f).withCentre (now));
     g.setColour (accent);
     g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre (now));
+}
+
+// ---- Heisenberg phase space ---------------------------------------------------------
+
+UncertaintyView::UncertaintyView (ChorusAudioProcessor& p) : processor (p)
+{
+    startTimerHz (30);
+}
+
+void UncertaintyView::timerCallback()
+{
+    const auto sc = processor.getHeisenbergScene();
+    for (auto& a : age) a += 1.0f;
+    if (sc.emitted != lastEmitted)
+    {
+        lastEmitted = sc.emitted;
+        const float planck = processor.apvts.getRawParameterValue ("heisplanck")->load();
+        const float root = (float) std::sqrt (HeisenbergEngine::product (planck));
+        head = (head + 1) % dots;
+        recent[(size_t) head] = { sc.timeOffset / root, (sc.speed - 1.0f) / root };
+        age[(size_t) head] = 0.0f;
+    }
+    repaint();
+}
+
+void UncertaintyView::paint (juce::Graphics& g)
+{
+    const auto bounds = getLocalBounds().toFloat();
+    drawViewBackground (g, bounds, "PHASE SPACE");
+    drawLegend (g, bounds.reduced (12.0f, 6.0f), "across: time   |   up: pitch   |   the ellipse keeps its area: dt x dv = hbar/2 x Planck");
+
+    const bool on = processor.apvts.getRawParameterValue ("heis")->load() >= 0.5f;
+    const float focus = processor.apvts.getRawParameterValue ("heisfocus")->load() * 0.01f;
+    const float planck = processor.apvts.getRawParameterValue ("heisplanck")->load();
+    const auto accent = Palette::heisenberg.withAlpha (on ? 1.0f : 0.35f);
+
+    // Units of sqrt(product): at Balanced focus the ellipse is a circle of radius R
+    auto area = bounds.reduced (16.0f, 8.0f).withTrimmedTop (16.0f);
+    const auto centre = area.getCentre();
+    const float R = area.getHeight() * 0.3f;
+    const float root = (float) std::sqrt (HeisenbergEngine::product (planck));
+    const float a = R * (float) HeisenbergEngine::timeSpread (focus, planck) / root;
+    const float b = R * (float) HeisenbergEngine::speedSpread (focus, planck) / root;
+
+    g.saveState();
+    g.reduceClipRegion (area.toNearestInt());
+    g.setColour (juce::Colours::white.withAlpha (0.08f));
+    g.drawHorizontalLine (juce::roundToInt (centre.y), area.getX(), area.getRight());
+    g.drawVerticalLine (juce::roundToInt (centre.x), area.getY(), area.getBottom());
+
+    // The uncertainty ellipse (one sigma) and a faint two-sigma halo
+    g.setColour (accent.withAlpha (on ? 0.08f : 0.03f));
+    g.fillEllipse (juce::Rectangle<float> (4.0f * a, 4.0f * b).withCentre (centre));
+    g.setColour (accent.withAlpha (on ? 0.18f : 0.06f));
+    g.fillEllipse (juce::Rectangle<float> (2.0f * a, 2.0f * b).withCentre (centre));
+    g.setColour (accent.withAlpha (on ? 0.7f : 0.25f));
+    g.drawEllipse (juce::Rectangle<float> (2.0f * a, 2.0f * b).withCentre (centre), 1.2f);
+
+    // Recent grains, where the measurement threw them
+    for (int i = 0; i < dots; ++i)
+    {
+        const float fade = juce::jlimit (0.0f, 1.0f, 1.0f - age[(size_t) i] / 60.0f);
+        if (fade <= 0.0f)
+            continue;
+        const auto& d = recent[(size_t) i];
+        g.setColour (accent.withAlpha ((on ? 0.8f : 0.25f) * fade));
+        g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre (centre + juce::Point<float> (d.x * R, -d.y * R)));
+    }
+    g.restoreState();
+
+    g.setFont (juce::FontOptions (10.0f));
+    g.setColour (juce::Colour (0xff8a93a6).withAlpha (0.7f));
+    g.drawText ("time", juce::Rectangle<float> (area.getRight() - 40.0f, centre.y + 2.0f, 40.0f, 12.0f), juce::Justification::centredRight);
+    g.drawText ("pitch", juce::Rectangle<float> (centre.x + 4.0f, area.getY(), 40.0f, 12.0f), juce::Justification::centredLeft);
+}
+
+// ---- String Theory spectrum against radius -------------------------------------------
+
+StringView::StringView (ChorusAudioProcessor& p) : processor (p)
+{
+    startTimerHz (30);
+}
+
+namespace
+{
+    constexpr float stringMaxMass = 5.5f;   // the view shows notes up to 5.5 x Tension
+    float radiusToX (juce::Rectangle<float> plot, double radius)
+    {
+        const double t = (std::log2 (radius) - std::log2 ((double) StringEngine::minRadius))
+                       / (std::log2 ((double) StringEngine::maxRadius) - std::log2 ((double) StringEngine::minRadius));
+        return plot.getX() + (float) t * plot.getWidth();
+    }
+    float massToY (juce::Rectangle<float> plot, double mass) { return plot.getBottom() - (float) (mass / stringMaxMass) * plot.getHeight(); }
+}
+
+const std::array<juce::Colour, 8>& StringView::palette()
+{
+    // Measured from the artwork (hue bands, brightest 10 % of their saturated pixels):
+    // red-orange, orange, amber, yellow, lime, neon green, cyan, rose
+    static const std::array<juce::Colour, 8> colours {{
+        juce::Colour (0xfff44820), juce::Colour (0xfff16b1f), juce::Colour (0xfff3a017), juce::Colour (0xfff1c913),
+        juce::Colour (0xff93dc1a), juce::Colour (0xff02df22), juce::Colour (0xff01e0ed), juce::Colour (0xffec344a),
+    }};
+    return colours;
+}
+
+juce::Colour StringView::paletteAt (float t)
+{
+    const auto& c = palette();
+    const float x = (t - std::floor (t)) * (float) c.size();   // wraps around, so the ends blend too
+    const int i = (int) x % (int) c.size();
+    return c[(size_t) i].interpolatedWith (c[(size_t) ((i + 1) % (int) c.size())], x - std::floor (x));
+}
+
+void StringView::drawCurves (juce::Graphics& g, juce::Rectangle<float> plot, int dimensions) const
+{
+    g.reduceClipRegion (plot.expanded (2.0f).toNearestInt());   // ribbons stay inside the plot
+    const auto& families = StringEngine::families (dimensions);
+    auto curveOf = [&plot] (const StringEngine::Family& f, juce::Path& path, std::vector<juce::Point<float>>& points)
+    {
+        points.clear();
+        bool drawing = false;
+        for (int i = 0; i <= 200; ++i)
+        {
+            const double radius = StringEngine::minRadius * std::pow ((double) StringEngine::maxRadius / StringEngine::minRadius, i / 200.0);
+            const double m2 = StringEngine::massSquared (f, radius);
+            if (m2 <= 0.0 || std::sqrt (m2) > stringMaxMass + 0.6)
+            {
+                drawing = false;
+                continue;
+            }
+            const juce::Point<float> pt (radiusToX (plot, radius), massToY (plot, std::sqrt (m2)));
+            if (drawing) path.lineTo (pt); else path.startNewSubPath (pt);
+            drawing = true;
+            points.push_back (pt);
+        }
+    };
+    // A family's colour: by its character (momentum-like, winding-like, or balanced) and its
+    // oscillator level; mirrored families (n <-> w) get mirrored colours
+    auto colourOf = [] (const StringEngine::Family& f)
+    {
+        const float balance = (float) (f.n2 - f.w2) / (float) (f.n2 + f.w2 + 1);   // -1 winding .. +1 momentum
+        return paletteAt (0.5f + 0.18f * balance + 0.11f * (float) f.levels);
+    };
+    auto ribbonFill = [&plot] (juce::Colour edge, juce::Colour middle)
+    {
+        // Symmetric about R = 1, like the spectrum itself
+        juce::ColourGradient grad (edge, plot.getX(), 0.0f, edge, plot.getRight(), 0.0f, false);
+        grad.addColour ((radiusToX (plot, 1.0) - plot.getX()) / plot.getWidth(), middle);
+        return grad;
+    };
+
+    // 1. Veils: translucent sheets between a family and the same state one oscillator level up
+    std::vector<juce::Point<float>> lower, upper;
+    for (const auto& f : families)
+        for (const auto& h : families)
+        {
+            if (h.n2 != f.n2 || h.w2 != f.w2 || h.levels != f.levels + 1)
+                continue;
+            juce::Path a, b;
+            curveOf (f, a, lower);
+            curveOf (h, b, upper);
+            if (lower.size() < 2 || upper.size() < 2)
+                continue;
+            juce::Path veil;
+            veil.startNewSubPath (lower.front());
+            for (auto& pt : lower) veil.lineTo (pt);
+            for (auto it = upper.rbegin(); it != upper.rend(); ++it) veil.lineTo (*it);
+            veil.closeSubPath();
+            const auto c = colourOf (f);
+            g.setGradientFill (ribbonFill (c.withAlpha (0.05f), paletteAt (0.62f + 0.07f * (float) f.levels).withAlpha (0.11f)));
+            g.fillPath (veil);
+        }
+
+    // 2. Silk ribbons: a soft wide glow, a brighter body, and a thin bright core
+    std::vector<juce::Point<float>> scratch;
+    for (const auto& f : families)
+    {
+        juce::Path curve;
+        curveOf (f, curve, scratch);
+        if (scratch.size() < 2)
+            continue;
+        const auto edge = colourOf (f);
+        const auto middle = paletteAt (0.5f + 0.11f * (float) f.levels + 0.25f);
+        const float weight = 0.6f + 0.4f * (float) juce::jmin (f.count, 12) / 12.0f;   // shared notes glow brighter
+        const struct { float width, alpha; } layers[] = { { 9.0f, 0.06f }, { 3.5f, 0.17f }, { 1.3f, 0.8f } };
+        for (const auto& layer : layers)
+        {
+            g.setGradientFill (ribbonFill (edge.withAlpha (layer.alpha * weight), middle.withAlpha (layer.alpha * weight)));
+            g.strokePath (curve, juce::PathStrokeType (layer.width, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+    }
+}
+
+void StringView::paint (juce::Graphics& g)
+{
+    const auto bounds = getLocalBounds().toFloat();
+    drawViewBackground (g, bounds, "THE STRING'S NOTES AGAINST THE RADIUS OF THE EXTRA DIMENSIONS");
+    drawLegend (g, bounds.reduced (12.0f, 6.0f).withTrimmedTop (14.0f), "a mirror image about R = 1: T-duality   |   waves: notes ringing now");
+
+    const auto sc = processor.getStringScene();
+    const bool on = processor.apvts.getRawParameterValue ("string")->load() >= 0.5f;
+    const float R = processor.apvts.getRawParameterValue ("stringradius")->load();
+    const int dims = juce::roundToInt (processor.apvts.getRawParameterValue ("stringdims")->load());
+
+    auto plot = bounds.reduced (16.0f, 10.0f).withTrimmedTop (34.0f).withTrimmedLeft (36.0f).withTrimmedBottom (16.0f);
+
+    // Ribbons and veils (cached)
+    if (cachedDims != dims || curves.getWidth() != getWidth() || curves.getHeight() != getHeight())
+    {
+        curves = juce::Image (juce::Image::ARGB, juce::jmax (1, getWidth()), juce::jmax (1, getHeight()), true);
+        juce::Graphics cg (curves);
+        drawCurves (cg, plot, dims);
+        cachedDims = dims;
+    }
+    g.setOpacity (on ? 1.0f : 0.45f);
+    g.drawImageAt (curves, 0, 0);
+    g.setOpacity (1.0f);
+
+    // Axes
+    g.setFont (juce::FontOptions (10.0f));
+    g.setColour (juce::Colour (0xff8a93a6).withAlpha (0.7f));
+    for (double r : { 0.25, 0.5, 1.0, 2.0, 4.0 })
+    {
+        const float x = radiusToX (plot, r);
+        g.drawText ("R " + juce::String (r, r < 1.0 ? 2 : 0), juce::Rectangle<float> (x - 24.0f, plot.getBottom() + 2.0f, 48.0f, 12.0f),
+                    juce::Justification::centred);
+    }
+    for (int m = 1; m <= 5; ++m)
+        g.drawText (juce::String (m) + "x", juce::Rectangle<float> (plot.getX() - 36.0f, massToY (plot, m) - 6.0f, 30.0f, 12.0f),
+                    juce::Justification::centredRight);
+
+    // The notes ringing now, as vibrating strings across the plot: louder notes swing wider,
+    // heavier ones wiggle more
+    float loudest = 1.0e-9f;
+    for (float l : sc.level) loudest = juce::jmax (loudest, l);
+    {
+        juce::Graphics::ScopedSaveState clip (g);
+        g.reduceClipRegion (plot.toNearestInt());
+        for (size_t m = 0; m < sc.hz.size(); ++m)
+        {
+            if (sc.hz[m] <= 0.0f)
+                continue;
+            const double mass = sc.hz[m] / sc.tensionHz;
+            if (mass > stringMaxMass)
+                continue;
+            const float glow = juce::jlimit (0.0f, 1.0f, std::sqrt (sc.level[m] / loudest));
+            if (glow < 0.05f || ! on)
+                continue;
+            const float y = massToY (plot, mass);
+            const float amp = 7.0f * glow;
+            const float waves = 1.5f + (float) mass * 1.2f;
+            const float speed = 0.6f + 0.25f * (float) mass;
+            const auto colour = paletteAt ((float) mass / stringMaxMass * 0.85f + 0.05f);
+            juce::Path wave;
+            for (int i = 0; i <= 120; ++i)
+            {
+                const float u = (float) i / 120.0f;
+                // a standing wave on the closed string: two travelling waves, left- and right-moving
+                const float s = std::sin (6.2831853f * waves * u + phase * speed) + std::sin (6.2831853f * waves * u - phase * speed * 1.13f);
+                const juce::Point<float> pt (plot.getX() + u * plot.getWidth(), y + 0.5f * amp * s);
+                if (i == 0) wave.startNewSubPath (pt); else wave.lineTo (pt);
+            }
+            g.setColour (colour.withAlpha (0.07f * glow));
+            g.strokePath (wave, juce::PathStrokeType (6.0f));
+            g.setColour (colour.withAlpha (0.55f * glow));
+            g.strokePath (wave, juce::PathStrokeType (1.0f));
+        }
+    }
+
+    // Self-dual radius, your radius and its dual
+    const float xOne = radiusToX (plot, 1.0), xR = radiusToX (plot, R), xDual = radiusToX (plot, 1.0 / R);
+    const float dashes[] = { 3.0f, 4.0f };
+    g.setColour (juce::Colours::white.withAlpha (0.18f));
+    g.drawDashedLine ({ xOne, plot.getY(), xOne, plot.getBottom() }, dashes, 2, 1.0f);
+    g.setColour (juce::Colour (0xff8a93a6).withAlpha (0.8f));
+    g.drawText ("self-dual", juce::Rectangle<float> (xOne - 30.0f, plot.getY() - 14.0f, 60.0f, 12.0f), juce::Justification::centred);
+    g.setColour (juce::Colours::white.withAlpha (on ? 0.35f : 0.15f));
+    g.drawDashedLine ({ xDual, plot.getY(), xDual, plot.getBottom() }, dashes, 2, 1.0f);
+    g.setColour (juce::Colours::white.withAlpha (on ? 0.75f : 0.3f));
+    g.drawLine (xR, plot.getY(), xR, plot.getBottom(), 1.2f);
+
+    // The ringing notes on your radius (and mirrored on its dual), with a coloured halo
+    for (size_t m = 0; m < sc.hz.size(); ++m)
+    {
+        if (sc.hz[m] <= 0.0f)
+            continue;
+        const double mass = sc.hz[m] / sc.tensionHz;
+        if (mass > stringMaxMass)
+            continue;
+        const float glow = juce::jlimit (0.0f, 1.0f, std::sqrt (sc.level[m] / loudest));
+        const float y = massToY (plot, mass), size = 3.0f + 5.0f * glow;
+        const auto colour = paletteAt ((float) mass / stringMaxMass * 0.85f + 0.05f);
+        const float a = on ? 1.0f : 0.3f;
+        g.setColour (colour.withAlpha (0.25f * glow * a));
+        g.fillEllipse (juce::Rectangle<float> (size * 3.0f, size * 3.0f).withCentre ({ xR, y }));
+        g.setColour (colour.withAlpha ((0.35f + 0.65f * glow) * a));
+        g.fillEllipse (juce::Rectangle<float> (size, size).withCentre ({ xR, y }));
+        g.setColour (colour.withAlpha ((0.15f + 0.35f * glow) * a));
+        g.fillEllipse (juce::Rectangle<float> (size, size).withCentre ({ xDual, y }));
+    }
 }

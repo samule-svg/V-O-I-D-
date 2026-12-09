@@ -11,6 +11,8 @@
 #include "ThermoEngine.h"
 #include "PhononEngine.h"
 #include "QuantumEngine.h"
+#include "HeisenbergEngine.h"
+#include "StringEngine.h"
 #include "ParamInfo.h"
 #include "FactoryPresets.h"
 
@@ -34,13 +36,10 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    // Echoes can still arrive this long after the input stops (the longest Propagation and Shapiro delays)
-    double getTailLengthSeconds() const override
-    {
-        // Phonons ring for up to 5 s (to 1/e), so allow 8 lifetimes for them to fall 70 dB
-        return ChorusEngine::tailSeconds() + ThermoEngine::maxDelaySeconds() + 8.0 * PhononEngine::maxLifetime + 0.1
-             + PropagationEngine::maxDelaySeconds() + ShapiroEngine::maxDelaySeconds();
-    }
+    // How long sound can still come out after the input stops: only the sections that are on
+    // count, with their current Decay and Lifetime (a ringing mode needs ~8 of them to fall 70 dB)
+    double getTailLengthSeconds() const override;
+    static double maxTailSeconds();   // everything on, at its longest
 
     // Factory presets: program 0 is "Init" (all defaults), then the 100 presets
     int getNumPrograms() override;
@@ -97,6 +96,19 @@ public:
     };
     QuantumScene getQuantumScene() const;
 
+    // The Heisenberg view: the latest grain's displacement in time (s) and speed, and how many so far
+    struct HeisenbergScene { float timeOffset = 0.0f, speed = 1.0f; int emitted = 0; };
+    HeisenbergScene getHeisenbergScene() const;
+
+    // The String Theory view: every resonator's note and how strongly it rings, and the settings
+    struct StringScene
+    {
+        std::array<float, StringEngine::numSlots> hz {}, level {};
+        float tensionHz = 110.0f, radius = 0.7f;
+        int dimensions = 1;
+    };
+    StringScene getStringScene() const;
+
     // The Thermodynamics view: each particle's position (about +-1 = three typical swings at 3000 K) and how many are active
     std::array<float, ThermoEngine::maxParticles> getParticlePositions (int& activeCount) const;
 
@@ -140,6 +152,13 @@ private:
     std::atomic<bool> sceneStereo { true };
     PhononEngine phonons;            // after Thermodynamics: the crystal rings
     QuantumEngine quantum;           // then the quantum jumps in pitch
+    HeisenbergEngine heisenberg;     // then every grain is measured, and disturbed
+    std::atomic<float> heisTime { 0.0f }, heisSpeed { 1.0f };
+    std::atomic<int> heisEmitted { 0 };
+    StringEngine strings;            // then the string rings
+    std::array<std::atomic<float>, StringEngine::numSlots> stringHz {}, stringLevel {};
+    std::atomic<float> stringTension { 110.0f }, stringRadius { 0.7f };
+    std::atomic<int> stringDims { 1 };
     std::array<std::atomic<float>, PhononEngine::numModes> phononLevel {};
     std::atomic<float> phononTop { 1200.0f }, phononRatio { 2.5f }, quantumPitch { 0.0f };
     std::atomic<int> quantumLevel { 0 }, quantumFrom { 0 }, quantumTo { 0 }, quantumJumps { 0 }, quantumAtom { 1 };
