@@ -148,7 +148,27 @@ A stereo chorus plugin with a live chromesthesia map (VST3, plus AU on Mac, plus
 - The view plots every note against the radius: a mirror image about R = 1, with your radius and its dual
   marked and the notes ringing now lit.
 
-**Propagation** (finite speed of sound: after String Theory)
+**QED** (Compton scattering off electrons: after String Theory)
+- Your sound scatters off electrons, the basic process of quantum electrodynamics. Every partial is a stream
+  of photons; each photon that bounces off an electron hands it some energy and comes out lower in pitch, by
+  Compton's exact formula 1/f' = 1/f + (1 − cos θ)/Mass. **On** switch at the top right of the panel.
+- **Mass**: the electron's Compton frequency (m c²/h). Far below it, notes barely move (the classical
+  limit); near it they drop a long way. High notes drop further than low ones, so chords bend rather than
+  transpose, and nothing can come out above Mass / (1 − cos θ). **Angle**: where the detector sits (0° =
+  straight ahead, no shift; 180° = bounced straight back, the biggest shift). **Aperture**: in stereo there are
+  two detectors, left at Angle + Aperture and right at Angle − Aperture, so each side hears its own shift.
+  **Coupling**: the optical depth τ of the electron cloud. Light that scatters n times shifts n times; how
+  often that happens follows Poisson statistics, so thick clouds smear each note into a falling ladder of
+  copies (up to four). **Mix**: blend with what went in.
+- How much light reaches each detector comes from the Klein-Nishina formula, QED's first result: higher-energy
+  light scatters less, and mostly forward, so the scattered sound darkens as it shifts.
+- The scattered sound arrives about 32 ms late (one analysis frame of the phase vocoder that moves the
+  partials).
+- The view shows the scattering itself: the incoming wave, the outgoing waves (visibly longer) heading to the
+  detectors, the recoiling electron at its exact angle, and the Klein-Nishina pattern of where light goes.
+  Beside it, a map of where every pitch lands after 1 to 4 scatterings, with the partials playing now marked.
+
+**Propagation** (finite speed of sound: after QED)
 - Turns your sound into a source that travels past you, and you only hear it once its sound has had
   time to reach you. **On** switch at the top right of the panel.
 - **Distance**: how close the source passes (1–100 m). A still source is heard exactly Distance ÷ Speed late
@@ -183,11 +203,11 @@ A stereo chorus plugin with a live chromesthesia map (VST3, plus AU on Mac, plus
 - The readout shows the delay of the first image right now and how much later the second one arrives.
 
 Signal flow: input → Harmony → Unison → Chorus (Drive, Low/Mid/High Cut, chorus Mix) → Thermodynamics →
-Phonons → Quantum Jumps → Heisenberg → String Theory → Propagation → Shapiro → global Mix → Master.
+Phonons → Quantum Jumps → Heisenberg → String Theory → QED → Propagation → Shapiro → global Mix → Master.
 
 **Four pages:** the tabs at the top switch between **SOUND** (Modulation, Tone, Unison, Harmony, Output),
 **PHYSICS** (Thermodynamics, Propagation, Shapiro Delay), **QUANTUM** (Phonons, Quantum Jumps, Heisenberg)
-and **THEORY** (String Theory). Presets and the chromesthesia map are on both,
+and **THEORY** (String Theory, QED). Presets and the chromesthesia map are on both,
 everything keeps playing whichever page is showing, and the window remembers the page you left it on.
 On the Physics page each panel has a live view next to its knobs:
 - **Brownian motion** (Thermodynamics): the particles jiggling in their traps, glowing in the colour of the
@@ -202,7 +222,7 @@ On the Physics page each panel has a live view next to its knobs:
 its shape). It first opens at a size that fits your screen, and remembers the size you choose with the project.
 
 ## Presets
-Pick one of the 205 presets from the menu at the top right of the window (or your DAW's preset menu); the
+Pick one of the 220 presets from the menu at the top right of the window (or your DAW's preset menu); the
 arrows step through them. All presets are level-matched to the dry signal, so switching doesn't
 jump in volume, and none of them change the tuning reference you set on the map.
 
@@ -226,6 +246,8 @@ jump in volume, and none of them change the tuning reference you set on the map.
   squeezed light, an electron microscope, a fuzzy choir and more.
 - **String (15)**: a closed string, the self-dual radius, a T-dual pair, a ten-dimensional superstring,
   a Kaluza-Klein tower, winding modes, a Calabi-Yau choir, a cosmic string and more.
+- **QED (15)**: Compton's 1923 experiment, the classical Thomson limit, backscatter, two detectors, thick
+  Comptonizing clouds, light electrons and heavy muons, a gamma-ray burst and more.
 - **Init**: every knob at its default.
 
 To change or add presets, edit `tools/presets.py`, then run:
@@ -311,12 +333,13 @@ To try it without a DAW, run the standalone app in the `Standalone/` folder.
 Every engine has unit tests in `tests/` that check timing accuracy, stability at max feedback,
 click-free knob moves, stereo width, and more. The physics panels' tests check the physics against independent derivations (a separate retarded-time
 solver, the textbook lens equations, equipartition and Newton's law of cooling, the chain's dynamical
-matrix, Bose-Einstein statistics, detailed balance and exponential dwell times, the Gabor limit, level matching and T-duality), so a wrong delay, Doppler
+matrix, Bose-Einstein statistics, detailed balance and exponential dwell times, the Gabor limit, level matching and T-duality, and for QED the Compton shift
+solved from energy and momentum conservation and the Klein-Nishina cross-section integrated numerically), so a wrong delay, Doppler
 shift, temperature, mode or jump rate fails the build. They run automatically on GitHub before every build. To run them yourself
 after building: `ctest --test-dir build -C Release`
 
 The whole-plugin tests (`tests/PluginHostTests.cpp`) run the real plugin at every sample rate from 44.1 to
-192 kHz with block sizes from 1 to 8192 samples, on mono, stereo and mono-to-stereo tracks, through all 205
+192 kHz with block sizes from 1 to 8192 samples, on mono, stereo and mono-to-stereo tracks, through all 220
 presets, random automation of every parameter, save and recall (including projects saved by older
 versions), and the editor. Then they load the built `Thesia.vst3` the way a DAW does and check it again.
 GitHub runs them on Linux; to run them yourself:

@@ -15,6 +15,7 @@
 #include "QuantumEngine.h"
 #include "HeisenbergEngine.h"
 #include "StringEngine.h"
+#include "QEDEngine.h"
 
 #include <array>
 #include <cmath>
@@ -37,6 +38,7 @@ namespace ParamInfo
         quantum, quantumatom, quantumstep, quantumrate, quantumpump, quantumphoton, quantummix,
         heis, heisfocus, heisplanck, heisdensity, heisspread, heismix,
         string, stringtension, stringradius, stringdims, stringdecay, stringmix,
+        qed, qedmass, qedangle, qedaperture, qedcoupling, qedmix,
         count
     };
 
@@ -111,6 +113,12 @@ namespace ParamInfo
             { "stringdims",      (float) StringEngine::minDimensions, (float) StringEngine::maxDimensions, 1.0f },
             { "stringdecay",     StringEngine::minDecay,       StringEngine::maxDecay,        1.2f },
             { "stringmix",       0.0f,                         100.0f,                       40.0f },
+            { "qed",             0.0f,                         1.0f,                          0.0f },
+            { "qedmass",         QEDEngine::minMassHz,         QEDEngine::maxMassHz,       2000.0f },
+            { "qedangle",        0.0f,                         QEDEngine::maxAngleDeg,       90.0f },
+            { "qedaperture",     0.0f,                         QEDEngine::maxApertureDeg,    15.0f },
+            { "qedcoupling",     QEDEngine::minCoupling,       QEDEngine::maxCoupling,        0.5f },
+            { "qedmix",          0.0f,                         100.0f,                       50.0f },
         }};
         return s;
     }
@@ -265,6 +273,18 @@ namespace ParamInfo
         p.dimensions = (int) std::lround (get (v, stringdims));
         p.decay      = get (v, stringdecay);
         p.mix        = get (v, stringmix) * 0.01f;
+        return p;
+    }
+
+    inline QEDEngine::Params qedParams (const Values& v)
+    {
+        QEDEngine::Params p;
+        p.enabled     = get (v, qed) >= 0.5f;
+        p.massHz      = get (v, qedmass);
+        p.angleDeg    = get (v, qedangle);
+        p.apertureDeg = get (v, qedaperture);
+        p.coupling    = get (v, qedcoupling);
+        p.mix         = get (v, qedmix) * 0.01f;
         return p;
     }
 }

@@ -13,6 +13,7 @@
 #include "QuantumEngine.h"
 #include "HeisenbergEngine.h"
 #include "StringEngine.h"
+#include "QEDEngine.h"
 #include "ParamInfo.h"
 #include "FactoryPresets.h"
 
@@ -109,6 +110,16 @@ public:
     };
     StringScene getStringScene() const;
 
+    // The QED view: the loudest incoming partials (Hz, sine amplitude) and the current settings
+    struct QEDScene
+    {
+        std::array<float, QEDEngine::numShown> hz {}, level {};
+        int count = 0;
+        float massHz = 2000.0f, angleDeg = 90.0f, apertureDeg = 15.0f, coupling = 0.5f;
+        bool stereo = true;
+    };
+    QEDScene getQEDScene() const;
+
     // The Thermodynamics view: each particle's position (about +-1 = three typical swings at 3000 K) and how many are active
     std::array<float, ThermoEngine::maxParticles> getParticlePositions (int& activeCount) const;
 
@@ -159,6 +170,10 @@ private:
     std::array<std::atomic<float>, StringEngine::numSlots> stringHz {}, stringLevel {};
     std::atomic<float> stringTension { 110.0f }, stringRadius { 0.7f };
     std::atomic<int> stringDims { 1 };
+    QEDEngine qed;                   // then the sound scatters off electrons
+    std::array<std::atomic<float>, QEDEngine::numShown> qedHz {}, qedLevel {};
+    std::atomic<int> qedCount { 0 };
+    std::atomic<float> qedMass { 2000.0f }, qedAngle { 90.0f }, qedAperture { 15.0f }, qedCoupling { 0.5f };
     std::array<std::atomic<float>, PhononEngine::numModes> phononLevel {};
     std::atomic<float> phononTop { 1200.0f }, phononRatio { 2.5f }, quantumPitch { 0.0f };
     std::atomic<int> quantumLevel { 0 }, quantumFrom { 0 }, quantumTo { 0 }, quantumJumps { 0 }, quantumAtom { 1 };

@@ -1,4 +1,4 @@
-// Checks all 205 factory presets: valid, in range, distinct, actually using the
+// Checks all 220 factory presets: valid, in range, distinct, actually using the
 // sections they claim, stable, and level-matched to the dry signal. No JUCE needed.
 
 #include "ParamInfo.h"
@@ -35,9 +35,9 @@ int main()
     const auto& list = factoryPresets();
     const auto def = defaults();
 
-    std::puts ("there are 50 Harmony, 50 Full and 15 each of Propagation, Shapiro, Thermodynamics, Phonons, Quantum, Heisenberg and String presets");
+    std::puts ("there are 50 Harmony, 50 Full and 15 each of Propagation, Shapiro, Thermodynamics, Phonons, Quantum, Heisenberg, String and QED presets");
     int harmonyCount = 0, fullCount = 0, propagationCount = 0, shapiroCount = 0, thermoCount = 0, phononCount = 0, quantumCount = 0,
-        heisCount = 0, stringCount = 0;
+        heisCount = 0, stringCount = 0, qedCount = 0;
     std::set<std::string> names;
     for (const auto& p : list)
     {
@@ -51,19 +51,20 @@ int main()
         quantumCount += cat == "Quantum";
         heisCount += cat == "Heisenberg";
         stringCount += cat == "String";
+        qedCount += cat == "QED";
         CHECK (cat == "Harmony" || cat == "Full" || cat == "Propagation" || cat == "Shapiro" || cat == "Thermodynamics"
-               || cat == "Phonons" || cat == "Quantum" || cat == "Heisenberg" || cat == "String",
+               || cat == "Phonons" || cat == "Quantum" || cat == "Heisenberg" || cat == "String" || cat == "QED",
                std::string (p.name) + ": unknown category " + cat);
         CHECK (names.insert (p.name).second, std::string ("duplicate name: ") + p.name);
         CHECK (std::string (p.name).size() <= 24, std::string (p.name) + ": name too long for the menu");
     }
     CHECK (harmonyCount == 50 && fullCount == 50 && propagationCount == 15 && shapiroCount == 15 && thermoCount == 15
-           && phononCount == 15 && quantumCount == 15 && heisCount == 15 && stringCount == 15,
+           && phononCount == 15 && quantumCount == 15 && heisCount == 15 && stringCount == 15 && qedCount == 15,
            "counts: " + std::to_string (harmonyCount) + " harmony, " + std::to_string (fullCount) + " full, "
            + std::to_string (propagationCount) + " propagation, " + std::to_string (shapiroCount) + " shapiro, "
            + std::to_string (thermoCount) + " thermodynamics, " + std::to_string (phononCount) + " phonons, "
-           + std::to_string (quantumCount) + " quantum, " + std::to_string (heisCount) + " heisenberg, " + std::to_string (stringCount) + " string");
-    CHECK (list.size() == 205, "205 presets in all");
+           + std::to_string (quantumCount) + " quantum, " + std::to_string (heisCount) + " heisenberg, " + std::to_string (stringCount) + " string, " + std::to_string (qedCount) + " qed");
+    CHECK (list.size() == 220, "220 presets in all");
 
     std::puts ("every value names a real parameter and sits inside its range");
     for (const auto& p : list)
@@ -77,7 +78,7 @@ int main()
             CHECK (pv.value >= s.min && pv.value <= s.max, where + " = " + std::to_string (pv.value) + " out of range");
             CHECK (i != reference, where + ": presets must not change the tuning reference");
             if (i == harmony || i == unison || i == harmonyinterval || i == unisonvoices || i == propagation || i == shapiro
-                || i == thermo || i == thermoparticles || i == phonon || i == quantum || i == quantumatom || i == heis || i == string || i == stringdims)
+                || i == thermo || i == thermoparticles || i == phonon || i == quantum || i == quantumatom || i == heis || i == string || i == stringdims || i == qed)
                 CHECK (std::abs (pv.value - std::round (pv.value)) < 1.0e-6f, where + " must be a whole number");
         }
 

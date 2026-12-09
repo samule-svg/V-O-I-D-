@@ -63,6 +63,8 @@ namespace TestSignal
         heisenberg.setParams (ParamInfo::heisenbergParams (v));   heisenberg.prepare (sr, 2);
         StringEngine strings;
         strings.setParams (ParamInfo::stringParams (v));          strings.prepare (sr, 2);
+        QEDEngine qed;
+        qed.setParams (ParamInfo::qedParams (v));                 qed.prepare (sr, 2);
         propagation.setParams (ParamInfo::propagationParams (v)); propagation.prepare (sr, 2);
         shapiro.setParams (ParamInfo::shapiroParams (v));         shapiro.prepare (sr, 2);
 
@@ -80,6 +82,7 @@ namespace TestSignal
             quantum.process (p, 2, n);
             heisenberg.process (p, 2, n);
             strings.process (p, 2, n);
+            qed.process (p, 2, n);
             propagation.process (p, 2, n);
             shapiro.process (p, 2, n);
             output.process (p, d, 2, n);

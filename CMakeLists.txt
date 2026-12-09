@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 # on any PC without the Visual C++ Redistributable being installed.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(Thesia VERSION 1.8.0)
+project(Thesia VERSION 1.9.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -51,6 +51,7 @@ target_sources(Thesia PRIVATE
     Source/QuantumEngine.h
     Source/HeisenbergEngine.h
     Source/StringEngine.h
+    Source/QEDEngine.h
     Source/ParamInfo.h
     Source/FactoryPresets.h
     Source/HarmonyPanel.h
@@ -134,6 +135,10 @@ if(THESIA_BUILD_TESTS)
     add_executable(StringEngineTests tests/StringEngineTests.cpp)
     target_include_directories(StringEngineTests PRIVATE Source)
     add_test(NAME StringEngineTests COMMAND StringEngineTests)
+
+    add_executable(QEDEngineTests tests/QEDEngineTests.cpp)
+    target_include_directories(QEDEngineTests PRIVATE Source)
+    add_test(NAME QEDEngineTests COMMAND QEDEngineTests)
 endif()
 
 # Whole-plugin tests (JUCE): every parameter, sample rate, block size and bus layout,

@@ -129,6 +129,8 @@ namespace
         setParam (s, "heisdensity", 16.0f); setParam (s, "heisspread", 100.0f); setParam (s, "heismix", 100.0f);
         setParam (s, "string", 1.0f);   setParam (s, "stringtension", 1000.0f); setParam (s, "stringradius", 1.0f);
         setParam (s, "stringdims", 6.0f); setParam (s, "stringdecay", 5.0f);    setParam (s, "stringmix", 100.0f);
+        setParam (s, "qed", 1.0f);      setParam (s, "qedmass", 100.0f);        setParam (s, "qedangle", 180.0f);
+        setParam (s, "qedaperture", 60.0f); setParam (s, "qedcoupling", 4.0f);  setParam (s, "qedmix", 100.0f);
     }
 
     // ------------------------------------------------------------------
@@ -173,6 +175,7 @@ namespace
                "Phonons and Quantum Jumps are off by default");
         check (p.apvts.getRawParameterValue ("heis")->load() < 0.5f, "Heisenberg is off by default");
         check (p.apvts.getRawParameterValue ("string")->load() < 0.5f, "String Theory is off by default");
+        check (p.apvts.getRawParameterValue ("qed")->load() < 0.5f, "QED is off by default");
         auto* focus = p.apvts.getParameter ("heisfocus");
         check (focus->getText (focus->getValueForText ("Pitch"), 64) == "Pitch" && focus->getText (focus->getValueForText ("Time 70 %"), 64) == "Time 70 %",
                "Focus reads and types as Time / Pitch");
@@ -185,7 +188,7 @@ namespace
         check (speed->getText (speed->getValueForText ("water"), 64) == "1481 m/s", "typing 'water' sets 1481 m/s");
         auto* mass = p.apvts.getParameter ("shapiromass");
         check (mass->getText (mass->getValueForText ("1.5k"), 64) == "1.5k suns", "typing '1.5k' sets 1500 suns");
-        check (p.getNumPrograms() == 206, "Init + 205 presets");
+        check (p.getNumPrograms() == 221, "Init + 220 presets");
     }
 
     // ------------------------------------------------------------------
@@ -298,6 +301,43 @@ namespace
             check (worst < 1.0e-5f, "T-duality: radius 0.5 and radius 2 sound the same in the plugin (difference " + juce::String (worst) + ")");
         }
         {
+            // Compton through the whole plugin: 1 kHz off electrons of Compton frequency 2 kHz,
+            // seen at 90 degrees, comes out at 1 / (1/1000 + 1/2000) = 666.7 Hz
+            auto p = makeProcessor (1, 1, sr, 256);
+            setParam (p->apvts, "mix", 0.0f);
+            setParam (p->apvts, "qed", 1.0f); setParam (p->apvts, "qedmix", 100.0f); setParam (p->apvts, "qedmass", 2000.0f);
+            setParam (p->apvts, "qedangle", 90.0f); setParam (p->apvts, "qedaperture", 0.0f); setParam (p->apvts, "qedcoupling", 0.05f);
+            p->prepareToPlay (sr, 256);
+            const int total = 256 * 200;
+            std::vector<float> out ((size_t) total);
+            juce::AudioBuffer<float> buf (1, 256);
+            juce::MidiBuffer midi;
+            for (int pos = 0; pos < total; pos += 256)
+            {
+                for (int i = 0; i < 256; ++i)
+                    buf.setSample (0, i, 0.5f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 1000.0 * (pos + i) / sr));
+                p->processBlock (buf, midi);
+                std::copy (buf.getReadPointer (0), buf.getReadPointer (0) + 256, out.begin() + pos);
+            }
+            auto power = [&] (double f)
+            {
+                double re = 0.0, im = 0.0;
+                for (int i = total / 2; i < total; ++i)
+                {
+                    const double ph = 2.0 * juce::MathConstants<double>::pi * f * i / sr;
+                    re += out[(size_t) i] * std::cos (ph); im += out[(size_t) i] * std::sin (ph);
+                }
+                return re * re + im * im;
+            };
+            double best = 0.0, bestP = -1.0;
+            for (double f = 400.0; f <= 1100.0; f += 0.5)
+                if (power (f) > bestP) { bestP = power (f); best = f; }
+            check (std::abs (best - 2000.0 / 3.0) < 2.0, "Compton: 1 kHz scattered at 90 degrees off Mass 2 kHz comes out at 666.7 Hz (got "
+                   + juce::String (best, 1) + " Hz)");
+            const auto sc = p->getQEDScene();
+            check (sc.count > 0 && std::abs (sc.hz[0] - 1000.0f) < 3.0f, "the QED view sees the 1 kHz partial coming in");
+        }
+        {
             // Both new panels on but at Mix 0 %: the plugin sounds exactly as without them
             constexpr int total = 256 * 200;   // a whole number of blocks
             juce::AudioBuffer<float> outs[2];
@@ -312,6 +352,7 @@ namespace
                 setParam (p->apvts, "quantumphoton", 0.0f);
                 setParam (p->apvts, "heis", pass == 1 ? 1.0f : 0.0f);        setParam (p->apvts, "heismix", 0.0f);
                 setParam (p->apvts, "string", pass == 1 ? 1.0f : 0.0f);      setParam (p->apvts, "stringmix", 0.0f);
+                setParam (p->apvts, "qed", pass == 1 ? 1.0f : 0.0f);         setParam (p->apvts, "qedmix", 0.0f);
                 p->prepareToPlay (sr, 256);
                 juce::Random rng (4);
                 outs[pass].setSize (2, total);
@@ -337,7 +378,7 @@ namespace
     // ------------------------------------------------------------------
     void testPresets()
     {
-        section ("Init and all 205 presets");
+        section ("Init and all 220 presets");
         juce::Random rng (2);
         auto p = makeProcessor (2, 2, 48000.0, 512);
         std::set<juce::String> names;
@@ -460,7 +501,8 @@ namespace
                                   "phonon", "phonontop", "phononratio", "phonontemp", "phononlife", "phononmix",
                                   "quantum", "quantumatom", "quantumstep", "quantumrate", "quantumpump", "quantumphoton", "quantummix",
                                   "heis", "heisfocus", "heisplanck", "heisdensity", "heisspread", "heismix",
-                                  "string", "stringtension", "stringradius", "stringdims", "stringdecay", "stringmix" })
+                                  "string", "stringtension", "stringradius", "stringdims", "stringdecay", "stringmix",
+                                  "qed", "qedmass", "qedangle", "qedaperture", "qedcoupling", "qedmix" })
                     if (auto* child = xml->getChildByAttribute ("id", id))
                         xml->removeChildElement (child, true);
                 juce::MemoryBlock old;
@@ -473,7 +515,8 @@ namespace
                        && c.apvts.getRawParameterValue ("phonon")->load() < 0.5f
                        && c.apvts.getRawParameterValue ("quantum")->load() < 0.5f
                        && c.apvts.getRawParameterValue ("heis")->load() < 0.5f
-                       && c.apvts.getRawParameterValue ("string")->load() < 0.5f, "an older project opens with the new panels off");
+                       && c.apvts.getRawParameterValue ("string")->load() < 0.5f
+                       && c.apvts.getRawParameterValue ("qed")->load() < 0.5f, "an older project opens with the new panels off");
                 check (sameSetting (*a.apvts.getParameter ("rate"), *c.apvts.getParameter ("rate"))
                        && sameSetting (*a.apvts.getParameter ("unisonvoices"), *c.apvts.getParameter ("unisonvoices")),
                        "an older project keeps its own settings");
@@ -529,13 +572,14 @@ namespace
             check (visibleSlider ("DEPTH") && ! visibleSlider ("TEMPERATURE"), "Sound page shows Modulation, hides the physics");
             body.setPage (ThesiaBody::physicsPage);
             check (visibleSlider ("TEMPERATURE") && visibleSlider ("DISTANCE") && visibleSlider ("MASS") && ! visibleSlider ("DEPTH")
-                   && ! visibleSlider ("PHOTON"), "Physics page shows Thermodynamics, Propagation and Shapiro, hides the rest");
+                   && ! visibleSlider ("PHOTON") && ! visibleSlider ("APERTURE"), "Physics page shows Thermodynamics, Propagation and Shapiro, hides the rest");
             body.setPage (ThesiaBody::quantumPage);
             check (visibleSlider ("MASS RATIO") && visibleSlider ("PHOTON") && visibleSlider ("PLANCK") && ! visibleSlider ("DISTANCE")
                    && ! visibleSlider ("DEPTH") && ! visibleSlider ("TENSION"), "Quantum page shows Phonons, Quantum Jumps and Heisenberg, hides the rest");
             body.setPage (ThesiaBody::theoryPage);
-            check (visibleSlider ("TENSION") && visibleSlider ("DIMENSIONS") && ! visibleSlider ("PLANCK") && ! visibleSlider ("DEPTH"),
-                   "Theory page shows String Theory, hides the rest");
+            check (visibleSlider ("TENSION") && visibleSlider ("DIMENSIONS") && visibleSlider ("APERTURE") && visibleSlider ("COUPLING")
+                   && ! visibleSlider ("PLANCK") && ! visibleSlider ("DEPTH"),
+                   "Theory page shows String Theory and QED, hides the rest");
             body.setPage (ThesiaBody::physicsPage);
             check (p->getUiPage() == ThesiaBody::physicsPage, "the page is stored with the project");
             delete ed;
@@ -627,7 +671,7 @@ namespace
         std::cout << "  " << inst->getParameters().size() << " parameters visible to the host" << std::endl;
         check (inst->getParameters().size() >= ParamInfo::count, "host sees every parameter");
         check (inst->getTailLengthSeconds() > 0.0, "reports a tail");
-        check (inst->getNumPrograms() == 206, "host sees Init + 205 presets");
+        check (inst->getNumPrograms() == 221, "host sees Init + 220 presets");
 
         // Turn the new panels on through the host, like automation would
         int found = 0;

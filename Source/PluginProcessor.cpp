@@ -427,6 +427,30 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChorusAudioProcessor::create
         NormalisableRange<float> (0.0f, 100.0f, 0.1f), 40.0f,
         Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
 
+    // ---- QED (version 12): Compton scattering off electrons ----------------------------
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "qed", 12 }, "QED", false));
+    NormalisableRange<float> qedMassRange (QEDEngine::minMassHz, QEDEngine::maxMassHz, 1.0f);
+    qedMassRange.setSkewForCentre (2000.0f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "qedmass", 12 }, "Electron Mass",
+        qedMassRange, 2000.0f, Attr().withStringFromValueFunction ([hz] (float v, int) { return hz (v); })
+                                     .withValueFromStringFunction (parse (2000.0f))));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "qedangle", 12 }, "Scattering Angle",
+        NormalisableRange<float> (0.0f, QEDEngine::maxAngleDeg, 0.1f), 90.0f,
+        Attr().withStringFromValueFunction ([degree] (float v, int) { return String (roundToInt (v)) + degree; })
+              .withValueFromStringFunction (number)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "qedaperture", 12 }, "Detector Aperture",
+        NormalisableRange<float> (0.0f, QEDEngine::maxApertureDeg, 0.1f), 15.0f,
+        Attr().withStringFromValueFunction ([degree] (float v, int) { return String::charToString (0xb1) + String (roundToInt (v)) + degree; })
+              .withValueFromStringFunction (number)));
+    NormalisableRange<float> couplingRange (QEDEngine::minCoupling, QEDEngine::maxCoupling, 0.01f);
+    couplingRange.setSkewForCentre (0.7f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "qedcoupling", 12 }, "Optical Depth",
+        couplingRange, 0.5f, Attr().withStringFromValueFunction ([] (float v, int) { return String::fromUTF8 ("\xcf\x84 ") + String (v, 2); })
+                                   .withValueFromStringFunction (number)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "qedmix", 12 }, "QED Mix",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f,
+        Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
+
     return { p.begin(), p.end() };
 }
 
@@ -480,6 +504,8 @@ void ChorusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     heisenberg.prepare (sampleRate, getTotalNumOutputChannels());
     strings.setParams (ParamInfo::stringParams (currentValues()));
     strings.prepare (sampleRate, getTotalNumOutputChannels());
+    qed.setParams (ParamInfo::qedParams (currentValues()));
+    qed.prepare (sampleRate, getTotalNumOutputChannels());
     vizSampleRate.store (sampleRate);
 }
 
@@ -495,6 +521,7 @@ void ChorusAudioProcessor::reset()
     quantum.reset();
     heisenberg.reset();
     strings.reset();
+    qed.reset();
 }
 
 void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -529,6 +556,7 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         quantum.setParams (ParamInfo::quantumParams (values));
         heisenberg.setParams (ParamInfo::heisenbergParams (values));
         strings.setParams (ParamInfo::stringParams (values));
+        qed.setParams (ParamInfo::qedParams (values));
     }
     if (snapPending.exchange (false))
     {
@@ -539,6 +567,7 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         quantum.snapToTarget();
         heisenberg.snapToTarget();
         strings.snapToTarget();
+        qed.snapToTarget();
         engine.snapToTarget();
         harmony.snapToTarget();
         unison.snapToTarget();
@@ -553,7 +582,7 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         dryCopy.copyFrom (ch, 0, buffer, ch, 0, numSamples);
 
     // Harmony -> Unison -> Chorus -> Thermodynamics -> Phonons -> Quantum Jumps -> Heisenberg
-    // -> String Theory -> Propagation -> Shapiro -> global Mix and Master
+    // -> String Theory -> QED -> Propagation -> Shapiro -> global Mix and Master
     harmony.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     unison.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     engine.process (buffer.getArrayOfWritePointers(), chans, numSamples);
@@ -562,6 +591,7 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     quantum.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     heisenberg.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     strings.process (buffer.getArrayOfWritePointers(), chans, numSamples);
+    qed.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     propagation.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     shapiro.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     output.process (buffer.getArrayOfWritePointers(), dryCopy.getArrayOfReadPointers(), chans, numSamples);
@@ -605,6 +635,16 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     stringTension.store (strings.getCurrent().tensionHz);
     stringRadius.store (strings.getCurrent().radius);
     stringDims.store (strings.getCurrent().dimensions);
+    qedCount.store (qed.getShownCount());
+    for (int k = 0; k < QEDEngine::numShown; ++k)
+    {
+        qedHz[(size_t) k].store ((float) qed.getShownHz (k));
+        qedLevel[(size_t) k].store (qed.getShownLevel (k));
+    }
+    qedMass.store (qed.getCurrent().massHz);
+    qedAngle.store (qed.getCurrent().angleDeg);
+    qedAperture.store (qed.getCurrent().apertureDeg);
+    qedCoupling.store (qed.getCurrent().coupling);
     {
         // Scaled for the view so the hottest bath (3000 K) fills about a third of a lane each way
         // at any Spring setting: the typical swing is rmsSpeed / w0
@@ -625,6 +665,7 @@ double ChorusAudioProcessor::getTailLengthSeconds() const
     if (on ("phonon"))      tail += 8.0 * value ("phononlife");
     if (on ("heis"))        tail += HeisenbergEngine::tailSeconds();
     if (on ("string"))      tail += 8.0 * value ("stringdecay");
+    if (on ("qed"))         tail += QEDEngine::tailSeconds();
     if (on ("propagation")) tail += PropagationEngine::maxDelaySeconds();
     if (on ("shapiro"))     tail += ShapiroEngine::maxDelaySeconds();
     return tail;
@@ -633,7 +674,7 @@ double ChorusAudioProcessor::getTailLengthSeconds() const
 double ChorusAudioProcessor::maxTailSeconds()
 {
     return ChorusEngine::tailSeconds() + 0.1 + ThermoEngine::maxDelaySeconds() + 8.0 * PhononEngine::maxLifetime
-         + HeisenbergEngine::tailSeconds() + 8.0 * StringEngine::maxDecay
+         + HeisenbergEngine::tailSeconds() + 8.0 * StringEngine::maxDecay + QEDEngine::tailSeconds()
          + PropagationEngine::maxDelaySeconds() + ShapiroEngine::maxDelaySeconds();
 }
 
@@ -671,6 +712,20 @@ ChorusAudioProcessor::StringScene ChorusAudioProcessor::getStringScene() const
         sc.level[m] = stringLevel[m].load();
     }
     sc.tensionHz = stringTension.load(); sc.radius = stringRadius.load(); sc.dimensions = stringDims.load();
+    return sc;
+}
+
+ChorusAudioProcessor::QEDScene ChorusAudioProcessor::getQEDScene() const
+{
+    QEDScene sc;
+    sc.count = qedCount.load();
+    for (size_t k = 0; k < sc.hz.size(); ++k)
+    {
+        sc.hz[k] = qedHz[k].load();
+        sc.level[k] = qedLevel[k].load();
+    }
+    sc.massHz = qedMass.load(); sc.angleDeg = qedAngle.load(); sc.apertureDeg = qedAperture.load();
+    sc.coupling = qedCoupling.load(); sc.stereo = sceneStereo.load();
     return sc;
 }
 

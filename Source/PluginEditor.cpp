@@ -20,6 +20,7 @@ namespace Palette
     const juce::Colour quantum     (0xff8c9eff);   // indigo
     const juce::Colour heisenberg  (0xffffe082);   // pale gold
     const juce::Colour strings     (0xff80deea);   // pale cyan
+    const juce::Colour qed         (0xffe040fb);   // electric magenta
 }
 
 // ---- Look and feel ------------------------------------------------------------
@@ -130,8 +131,8 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
       propagationOn ("Propagation On", Palette::propagation), shapiroOn ("Shapiro On", Palette::shapiro),
       thermoOn ("Thermodynamics On", Palette::thermo), phononOn ("Phonons On", Palette::phonon),
       quantumOn ("Quantum Jumps On", Palette::quantum), heisOn ("Heisenberg On", Palette::heisenberg),
-      stringOn ("String Theory On", Palette::strings),
-      stringView (p), uncertaintyView (p), dispersionView (p), levelView (p),
+      stringOn ("String Theory On", Palette::strings), qedOn ("QED On", Palette::qed),
+      qedView (p), stringView (p), uncertaintyView (p), dispersionView (p), levelView (p),
       particleView (p), propagationView (p), lensView (p),
       chromaMap (p), harmonyPanel (p), processorRef (p)
 {
@@ -140,7 +141,7 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
     struct Spec { const char* id; const char* name; juce::Colour accent; bool bipolar; };
     const auto mod = Palette::modulation, tone = Palette::tone, uni = Palette::unison, out = Palette::output;
     const auto prop = Palette::propagation, shap = Palette::shapiro, heat = Palette::thermo;
-    const auto phon = Palette::phonon, quan = Palette::quantum, heis = Palette::heisenberg, strg = Palette::strings;
+    const auto phon = Palette::phonon, quan = Palette::quantum, heis = Palette::heisenberg, strg = Palette::strings, qedc = Palette::qed;
     const std::array<Spec, totalKnobs> specs {{
         { "rate", "Rate", mod, false },       { "depth", "Depth", mod, false },
         { "delay", "Delay", mod, false },     { "feedback", "Feedback", mod, true },
@@ -171,7 +172,10 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
         { "heismix", "Mix", heis, false },
         { "stringtension", "Tension", strg, false },  { "stringradius", "Radius", strg, false },
         { "stringdims", "Dimensions", strg, false },  { "stringdecay", "Decay", strg, false },
-        { "stringmix", "Mix", strg, false }
+        { "stringmix", "Mix", strg, false },
+        { "qedmass", "Mass", qedc, false },        { "qedangle", "Angle", qedc, false },
+        { "qedaperture", "Aperture", qedc, false }, { "qedcoupling", "Coupling", qedc, false },
+        { "qedmix", "Mix", qedc, false }
     }};
 
     for (size_t i = 0; i < knobs.size(); ++i)
@@ -223,6 +227,9 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
     addAndMakeVisible (stringOn);
     stringOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, "string", stringOn);
     addAndMakeVisible (stringView);
+    addAndMakeVisible (qedOn);
+    qedOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, "qed", qedOn);
+    addAndMakeVisible (qedView);
     addAndMakeVisible (dispersionView);
     addAndMakeVisible (levelView);
     atomBox.addItemList ({ "Oscillator", "Hydrogen", "Box" }, 1);
@@ -249,7 +256,7 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
     physicsTab.onClick = [this] { if (physicsTab.getToggleState()) setPage (physicsPage); };
     quantumTab.setTooltip ("Phonons, Quantum Jumps, Heisenberg");
     quantumTab.onClick = [this] { if (quantumTab.getToggleState()) setPage (quantumPage); };
-    theoryTab.setTooltip ("String Theory");
+    theoryTab.setTooltip ("String Theory, QED");
     theoryTab.onClick = [this] { if (theoryTab.getToggleState()) setPage (theoryPage); };
 
     // Preset browser: Init, then the presets grouped by category
@@ -312,6 +319,8 @@ void ThesiaBody::setPage (int newPage)
         c->setVisible (page == quantumPage);
     stringOn.setVisible (page == theoryPage);
     stringView.setVisible (page == theoryPage);
+    qedOn.setVisible (page == theoryPage);
+    qedView.setVisible (page == theoryPage);
 
     soundTab.setToggleState (page == soundPage, juce::dontSendNotification);
     physicsTab.setToggleState (page == physicsPage, juce::dontSendNotification);
@@ -352,6 +361,7 @@ void ThesiaBody::timerCallback()
     {
         repaint (stringReadoutArea);
         repaint (dualityArea);
+        repaint (qedReadoutArea);
     }
     if (page == quantumPage)
     {
@@ -467,7 +477,31 @@ void ThesiaBody::paint (juce::Graphics& g)
         const juce::String lines = "Radius " + juce::String (R, 3) + " sounds exactly like radius " + juce::String (1.0f / R, 3)
             + ": momentum around the extra dimensions and winding around them swap places, and nothing changes.\n"
               "At the self-dual radius R = 1, extra states become massless and drop out of the sound.";
-        g.drawFittedText (lines, text.toNearestInt(), juce::Justification::topLeft, 4, 1.0f);
+        g.drawFittedText (lines, text.toNearestInt(), juce::Justification::topLeft, 3, 1.0f);
+
+        // QED: what the loudest partial becomes, and how much light still scatters at its energy
+        section (qedArea, "QED", Palette::qed);
+        const auto q = processorRef.getQEDScene();
+        const bool qOn = qedOn.getToggleState();
+        const double theta = q.angleDeg * QEDEngine::pi / 180.0;
+        const double f = q.count > 0 ? (double) q.hz[0] : 1000.0;
+        const double f1 = QEDEngine::scatteredHz (f, q.massHz, theta);
+        auto hzText = [] (double v) { return v >= 1000.0 ? juce::String (v / 1000.0, 2) + " kHz" : juce::String (juce::roundToInt (v)) + " Hz"; };
+        readout (qedReadoutArea,
+                 hzText (f) + " -> " + hzText (f1) + " (" + juce::String (juce::roundToInt (1200.0 * std::log2 (f1 / f))) + " cents)  |  cross-section "
+                     + juce::String (juce::roundToInt (100.0 * QEDEngine::totalCrossSection (f / q.massHz))) + " % of classical",
+                 qOn);
+
+        auto qt = comptonArea.toFloat();
+        g.setColour (Palette::qed.withAlpha (qOn ? 0.9f : 0.45f));
+        g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+        g.drawText ("COMPTON SCATTERING", qt.removeFromTop (18.0f), juce::Justification::centredLeft);
+        g.setColour (Palette::textDim);
+        g.setFont (juce::FontOptions (12.0f));
+        g.drawFittedText ("Every photon hands energy to the electron it hits: 1/f' = 1/f + (1 - cos " + juce::String::fromUTF8 ("\xce\xb8")
+                              + ") / Mass. High notes fall furthest, never above Mass / (1 - cos " + juce::String::fromUTF8 ("\xce\xb8")
+                              + "). Klein-Nishina: hard light scatters less, mostly forward.",
+                          qt.toNearestInt(), juce::Justification::topLeft, 3, 1.0f);
         return;
     }
 
@@ -609,9 +643,15 @@ void ThesiaBody::resized()
     placeSwitch (quantumOn, quantumArea);
     placeSwitch (heisOn, heisArea);
 
-    // Theory page: one tall panel; knobs and the T-duality note on the left, a large view on the right
-    stringArea = pageArea;
+    // Theory page: two tall rows; knobs and a note on the left, a large view on the right
+    {
+        auto rows = pageArea;
+        stringArea = rows.removeFromTop ((rows.getHeight() - 10) / 2);
+        rows.removeFromTop (10);
+        qedArea = rows;
+    }
     placeSwitch (stringOn, stringArea);
+    placeSwitch (qedOn, qedArea);
     atomBox.setBounds (quantumArea.getRight() - 14 - 76 - 10 - 120, quantumArea.getY() + 3, 120, 20);
     // Readouts sit in the title row, between the title and the On switch
     auto readoutIn = [] (juce::Rectangle<int> panel)
@@ -625,6 +665,7 @@ void ThesiaBody::resized()
     quantumReadoutArea = readoutIn (quantumArea).withTrimmedRight (130);
     heisReadoutArea = readoutIn (heisArea);
     stringReadoutArea = readoutIn (stringArea);
+    qedReadoutArea = readoutIn (qedArea);
     auto viewIn = [knobPart] (juce::Rectangle<int> panel)
     {
         return panel.withTrimmedLeft (knobPart + 10).withTrimmedRight (14).withTrimmedTop (28).withTrimmedBottom (10);
@@ -636,6 +677,7 @@ void ThesiaBody::resized()
     levelView.setBounds (viewIn (quantumArea));
     uncertaintyView.setBounds (viewIn (heisArea));
     stringView.setBounds (viewIn (stringArea));
+    qedView.setBounds (viewIn (qedArea));
 
     unisonOn.setBounds (unisonArea.getRight() - 14 - 76, unisonArea.getY() + 3, 76, 20);
     harmonyPanel.setBounds (harmonyArea.reduced (14, 0).withTrimmedTop (28).withTrimmedBottom (10));
@@ -692,10 +734,14 @@ void ThesiaBody::resized()
     layoutPanel (quantumArea.withWidth (knobPart), firstQuantum + (size_t) phononKnobs, quantumKnobs);
     layoutPanel (heisArea.withWidth (knobPart), firstQuantum + (size_t) (phononKnobs + quantumKnobs), heisKnobs);
 
-    const auto stringKnobRow = stringArea.withWidth (knobPart).withY (stringArea.getY() + 40).withHeight (138);
+    const auto stringKnobRow = stringArea.withWidth (knobPart).withHeight (138);
     layoutPanel (stringKnobRow, firstQuantum + (size_t) quantumPageKnobs, stringKnobs);
-    dualityArea = stringArea.withWidth (knobPart).withY (stringKnobRow.getBottom() + 30)
-                            .withBottom (stringArea.getBottom() - 20).reduced (22, 0);
+    dualityArea = stringArea.withWidth (knobPart).withY (stringKnobRow.getBottom() - 2)
+                            .withBottom (stringArea.getBottom() - 8).reduced (22, 0);
+    const auto qedKnobRow = qedArea.withWidth (knobPart).withHeight (138);
+    layoutPanel (qedKnobRow, firstQuantum + (size_t) (quantumPageKnobs + stringKnobs), qedKnobs);
+    comptonArea = qedArea.withWidth (knobPart).withY (qedKnobRow.getBottom() - 2)
+                         .withBottom (qedArea.getBottom() - 8).reduced (22, 0);
 }
 
 // ---- Thermodynamics particle view --------------------------------------------
@@ -1413,5 +1459,182 @@ void StringView::paint (juce::Graphics& g)
         g.fillEllipse (juce::Rectangle<float> (size, size).withCentre ({ xR, y }));
         g.setColour (colour.withAlpha ((0.15f + 0.35f * glow) * a));
         g.fillEllipse (juce::Rectangle<float> (size, size).withCentre ({ xDual, y }));
+    }
+}
+
+// ---- QED: Compton scattering -------------------------------------------------------
+
+QEDView::QEDView (ChorusAudioProcessor& p) : processor (p)
+{
+    startTimerHz (30);
+}
+
+void QEDView::paint (juce::Graphics& g)
+{
+    const auto bounds = getLocalBounds().toFloat();
+    drawViewBackground (g, bounds, "COMPTON SCATTERING");
+
+    const auto sc = processor.getQEDScene();
+    const bool on = processor.apvts.getRawParameterValue ("qed")->load() >= 0.5f;
+    const float a = on ? 1.0f : 0.35f;
+    const double pi = QEDEngine::pi, theta = sc.angleDeg * pi / 180.0, mass = sc.massHz;
+    const double f = sc.count > 0 ? (double) sc.hz[0] : 1000.0;   // the loudest partial, or 1 kHz in silence
+    const auto magenta = Palette::qed, cyan = juce::Colour (0xff01e0ed), dim = juce::Colour (0xff8a93a6);
+
+    auto inner = bounds.reduced (12.0f, 6.0f).withTrimmedTop (14.0f);
+    auto left = inner.removeFromLeft (juce::jmin (210.0f, inner.getWidth() * 0.42f));
+    inner.removeFromLeft (14.0f);
+
+    // ---- Left: the scattering, seen from the side -------------------------------------------
+    {
+        const juce::Point<float> e (left.getX() + left.getWidth() * 0.5f, left.getCentreY() + 8.0f);
+        const float reach = juce::jmin (left.getWidth() * 0.5f - 4.0f, left.getHeight() * 0.5f - 12.0f);
+        auto dir = [] (double ang) { return juce::Point<float> ((float) std::cos (ang), (float) -std::sin (ang)); };
+
+        // Klein-Nishina pattern for this photon (number of photons per solid angle, 1 straight ahead)
+        juce::Path lobe;
+        for (int i = 0; i <= 180; ++i)
+        {
+            const double ang = 2.0 * pi * i / 180.0, P = QEDEngine::scatteredHz (f, mass, ang) / f;
+            const double s2 = std::sin (ang) * std::sin (ang);
+            const float r = reach * (float) (0.5 * P * P * (P + 1.0 / P - s2));
+            const auto pt = e + dir (ang) * r;
+            if (i == 0) lobe.startNewSubPath (pt); else lobe.lineTo (pt);
+        }
+        lobe.closeSubPath();
+        g.setColour (magenta.withAlpha (0.10f * a));
+        g.fillPath (lobe);
+        g.setColour (magenta.withAlpha (0.35f * a));
+        g.strokePath (lobe, juce::PathStrokeType (1.0f));
+
+        // A wave along a ray, with this wavelength (pixels), drifting outwards
+        auto wave = [&] (juce::Point<float> from, juce::Point<float> to, float lambda, juce::Colour c, float amp)
+        {
+            const auto d = to - from;
+            const float len = d.getDistanceFromOrigin();
+            if (len < 1.0f) return;
+            const juce::Point<float> u (d.x / len, d.y / len), n (-u.y, u.x);
+            juce::Path p;
+            const int steps = (int) len;
+            for (int i = 0; i <= steps; ++i)
+            {
+                const float s = (float) i;
+                const float y = amp * std::sin (6.2831853f * s / lambda - phase);
+                const auto pt = from + u * s + n * y;
+                if (i == 0) p.startNewSubPath (pt); else p.lineTo (pt);
+            }
+            g.setColour (c.withAlpha (0.12f * a));
+            g.strokePath (p, juce::PathStrokeType (5.0f));
+            g.setColour (c.withAlpha (0.85f * a));
+            g.strokePath (p, juce::PathStrokeType (1.3f));
+        };
+        const float lambda = 10.0f;
+        wave ({ left.getX(), e.y }, e, lambda, cyan, 3.5f);
+
+        // The detectors: one at Angle (mono), or left and right at Angle -+ Aperture
+        const int detectors = sc.stereo ? 2 : 1;
+        for (int ch = 0; ch < detectors; ++ch)
+        {
+            const double ang = QEDEngine::detectorAngle (sc.angleDeg, sc.apertureDeg, ch, detectors);
+            const double ratio = f / QEDEngine::scatteredHz (f, mass, ang);   // lambda' / lambda
+            const auto end = e + dir (ang) * reach;
+            wave (e, end, lambda * (float) ratio, magenta.interpolatedWith (cyan, (float) juce::jlimit (0.0, 1.0, 1.0 / ratio) * 0.5f), 3.0f);
+            g.setColour (juce::Colours::white.withAlpha (0.8f * a));
+            g.fillEllipse (juce::Rectangle<float> (6.0f, 6.0f).withCentre (end));
+            if (detectors == 2)
+            {
+                g.setFont (juce::FontOptions (9.0f, juce::Font::bold));
+                g.setColour (dim);
+                g.drawText (ch == 0 ? "L" : "R", juce::Rectangle<float> (12.0f, 10.0f).withCentre (end + dir (ang) * 9.0f), juce::Justification::centred);
+            }
+        }
+
+        // The electron recoils below the axis: cot phi = (1 + f/Mass) tan(theta / 2)
+        if (theta > 1.0e-3)
+        {
+            const double phi = std::atan2 (1.0, (1.0 + f / mass) * std::tan (0.5 * theta));
+            const auto end = e + juce::Point<float> ((float) std::cos (phi), (float) std::sin (phi)) * reach * 0.75f;
+            const float dashes[] = { 3.0f, 3.0f };
+            g.setColour (dim.withAlpha (0.7f * a));
+            g.drawDashedLine ({ e, end }, dashes, 2, 1.2f);
+            g.setFont (juce::FontOptions (9.0f));
+            g.drawText ("recoil", juce::Rectangle<float> (40.0f, 10.0f).withCentre (end + juce::Point<float> (0.0f, 7.0f)), juce::Justification::centred);
+        }
+        g.setColour (juce::Colours::white.withAlpha (0.25f * a));
+        g.fillEllipse (juce::Rectangle<float> (14.0f, 14.0f).withCentre (e));
+        g.setColour (juce::Colours::white.withAlpha (0.95f * a));
+        g.fillEllipse (juce::Rectangle<float> (6.0f, 6.0f).withCentre (e));
+    }
+
+    // ---- Right: where every pitch lands, after 1..4 scatterings ---------------------------------
+    drawLegend (g, bounds.reduced (12.0f, 6.0f), "pitch in (across) -> pitch out (up), 1 to 4 scatterings");
+    auto plot = inner.withTrimmedTop (16.0f).withTrimmedLeft (24.0f).withTrimmedBottom (12.0f);
+    const double lo = 50.0, hi = 12000.0;
+    auto toX = [&] (double hz) { return plot.getX() + plot.getWidth() * (float) (std::log (hz / lo) / std::log (hi / lo)); };
+    auto toY = [&] (double hz) { return plot.getBottom() - plot.getHeight() * (float) (std::log (hz / lo) / std::log (hi / lo)); };
+
+    g.setFont (juce::FontOptions (9.5f));
+    g.setColour (dim.withAlpha (0.7f));
+    for (double t : { 100.0, 1000.0, 10000.0 })
+    {
+        const auto label = t >= 1000.0 ? juce::String (juce::roundToInt (t / 1000.0)) + "k" : juce::String (juce::roundToInt (t));
+        g.drawText (label, juce::Rectangle<float> (toX (t) - 15.0f, plot.getBottom() + 1.0f, 30.0f, 11.0f), juce::Justification::centred);
+        g.drawText (label, juce::Rectangle<float> (plot.getX() - 26.0f, toY (t) - 5.5f, 22.0f, 11.0f), juce::Justification::centredRight);
+        g.setColour (juce::Colours::white.withAlpha (0.05f));
+        g.drawVerticalLine (juce::roundToInt (toX (t)), plot.getY(), plot.getBottom());
+        g.drawHorizontalLine (juce::roundToInt (toY (t)), plot.getX(), plot.getRight());
+        g.setColour (dim.withAlpha (0.7f));
+    }
+
+    juce::Graphics::ScopedSaveState clip (g);
+    g.reduceClipRegion (plot.toNearestInt());
+    const float dashes[] = { 3.0f, 4.0f };
+    g.setColour (juce::Colours::white.withAlpha (0.18f));
+    g.drawDashedLine ({ toX (lo), toY (lo), toX (hi), toY (hi) }, dashes, 2, 1.0f);   // no scattering: pitch unchanged
+    if (theta > 1.0e-3)
+    {
+        const double ceiling = mass / (1.0 - std::cos (theta));   // no pitch can come out above this
+        if (ceiling < hi)
+        {
+            g.setColour (magenta.withAlpha (0.4f * a));
+            g.drawDashedLine ({ plot.getX(), toY (ceiling), plot.getRight(), toY (ceiling) }, dashes, 2, 1.0f);
+            g.setFont (juce::FontOptions (9.0f));
+            g.drawText ("ceiling", juce::Rectangle<float> (plot.getX() + 3.0f, toY (ceiling) - 12.0f, 60.0f, 11.0f), juce::Justification::centredLeft);
+        }
+    }
+    double heaviest = 0.0;
+    for (int n = 1; n <= QEDEngine::maxOrder; ++n) heaviest = juce::jmax (heaviest, QEDEngine::orderWeight (n, sc.coupling));
+    for (int n = QEDEngine::maxOrder; n >= 1; --n)
+    {
+        const float w = (float) (QEDEngine::orderWeight (n, sc.coupling) / heaviest);
+        const auto colour = magenta.interpolatedWith (cyan, (float) (n - 1) / (float) (QEDEngine::maxOrder - 1));
+        juce::Path curve;
+        for (int i = 0; i <= 160; ++i)
+        {
+            const double in = lo * std::pow (hi / lo, i / 160.0);
+            const auto pt = juce::Point<float> (toX (in), toY (juce::jmax (lo * 0.5, QEDEngine::scatteredHz (in, mass, theta, n))));
+            if (i == 0) curve.startNewSubPath (pt); else curve.lineTo (pt);
+        }
+        g.setColour (colour.withAlpha ((0.06f + 0.10f * w) * a));
+        g.strokePath (curve, juce::PathStrokeType (6.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (colour.withAlpha ((0.25f + 0.7f * w) * a));
+        g.strokePath (curve, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+        // The partials playing now, on this order's curve
+        if (! on)
+            continue;
+        for (int k = 0; k < sc.count; ++k)
+        {
+            const double in = sc.hz[(size_t) k];
+            if (in < lo || in > hi)
+                continue;
+            const float glow = juce::jlimit (0.0f, 1.0f, 1.0f + 20.0f * std::log10 (juce::jmax (1.0e-6f, sc.level[(size_t) k])) / 60.0f);
+            const float size = (2.0f + 5.0f * glow) * (0.5f + 0.5f * w);
+            const juce::Point<float> pt (toX (in), toY (juce::jmax (lo * 0.5, QEDEngine::scatteredHz (in, mass, theta, n))));
+            g.setColour (colour.withAlpha (0.25f * glow * w));
+            g.fillEllipse (juce::Rectangle<float> (size * 3.0f, size * 3.0f).withCentre (pt));
+            g.setColour (colour.withAlpha ((0.4f + 0.6f * glow) * w));
+            g.fillEllipse (juce::Rectangle<float> (size, size).withCentre (pt));
+        }
     }
 }

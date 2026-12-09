@@ -140,6 +140,23 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StringView)
 };
 
+// QED: Compton scattering seen two ways. Left, the scattering itself: a wave comes in, meets
+// the electron, and leaves towards the detectors with a longer wavelength, inside the
+// Klein-Nishina pattern of where light goes. Right, where every pitch ends up after 1..4
+// scatterings, with the partials playing now marked on the curves.
+class QEDView : public juce::Component, private juce::Timer
+{
+public:
+    explicit QEDView (ChorusAudioProcessor&);
+    void paint (juce::Graphics&) override;
+
+private:
+    void timerCallback() override { phase += 0.12f; repaint(); }
+    ChorusAudioProcessor& processor;
+    float phase = 0.0f;   // animates the waves
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (QEDView)
+};
+
 // Everything in the plugin window, laid out at a fixed design size. The window scales it.
 class ThesiaBody : public juce::Component, private juce::Timer
 {
@@ -150,7 +167,7 @@ public:
     static constexpr int designWidth = 1070;
     static constexpr int designHeight = 870;
 
-    // Three pages: the sound-shaping sections, the physics panels, and the quantum ones
+    // Four pages: the sound-shaping sections, the physics panels, the quantum ones, and theory
     enum Page { soundPage = 0, physicsPage = 1, quantumPage = 2, theoryPage = 3, numPages = 4 };
     void setPage (int page);
     int getPage() const { return page; }
@@ -170,10 +187,11 @@ public:
     static constexpr int quantumKnobs = 5;
     static constexpr int heisKnobs = 5;
     static constexpr int stringKnobs = 5;
+    static constexpr int qedKnobs = 5;
     static constexpr int quantumPageKnobs = 15;   // Phonons, Quantum Jumps, Heisenberg
     static constexpr int soundPageKnobs = modulationKnobs + toneKnobs + unisonKnobs + outputKnobs;
     static constexpr int physicsPageKnobs = propagationKnobs + shapiroKnobs + thermoKnobs;
-    static constexpr int totalKnobs = soundPageKnobs + physicsPageKnobs + phononKnobs + quantumKnobs + heisKnobs + stringKnobs;
+    static constexpr int totalKnobs = soundPageKnobs + physicsPageKnobs + phononKnobs + quantumKnobs + heisKnobs + stringKnobs + qedKnobs;
 
 private:
     using Attachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -187,11 +205,12 @@ private:
 
     ChorusLookAndFeel lookAndFeel;   // declared first so it outlives the knobs
     std::array<Knob, totalKnobs> knobs;
-    LedToggle unisonOn, propagationOn, shapiroOn, thermoOn, phononOn, quantumOn, heisOn, stringOn;
+    LedToggle unisonOn, propagationOn, shapiroOn, thermoOn, phononOn, quantumOn, heisOn, stringOn, qedOn;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> unisonOnAttachment, propagationOnAttachment,
                                                                           shapiroOnAttachment, thermoOnAttachment,
                                                                           phononOnAttachment, quantumOnAttachment, heisOnAttachment,
-                                                                          stringOnAttachment;
+                                                                          stringOnAttachment, qedOnAttachment;
+    QEDView qedView;
     StringView stringView;
     UncertaintyView uncertaintyView;
     juce::ComboBox atomBox;   // Quantum Jumps: which atom
@@ -210,7 +229,7 @@ private:
     juce::Rectangle<int> propagationArea, shapiroArea, propagationReadoutArea, shapiroReadoutArea;
     juce::Rectangle<int> thermoArea, thermoReadoutArea;
     juce::Rectangle<int> phononArea, quantumArea, phononReadoutArea, quantumReadoutArea, heisArea, heisReadoutArea;
-    juce::Rectangle<int> stringArea, stringReadoutArea, dualityArea;
+    juce::Rectangle<int> stringArea, stringReadoutArea, dualityArea, qedArea, qedReadoutArea, comptonArea;
     int shownJumps = -1;
     ChorusAudioProcessor::PhysicsReadout shownReadout;   // what the panels show right now
 

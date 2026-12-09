@@ -122,6 +122,7 @@ int main (int argc, char* argv[])
     set ("quantumrate", 6.0f);       // lively enough to show some jumps
     set ("heis", 1.0f);
     set ("string", 1.0f);
+    set ("qed", 1.0f);
 
     processor.prepareToPlay (sampleRate, blockSize);
     std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
