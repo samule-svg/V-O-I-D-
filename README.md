@@ -168,6 +168,40 @@ A stereo chorus plugin with a live chromesthesia map (VST3, plus AU on Mac, plus
   detectors, the recoiling electron at its exact angle, and the Klein-Nishina pattern of where light goes.
   Beside it, a map of where every pitch lands after 1 to 4 scatterings, with the partials playing now marked.
 
+**Bohr Model** (the atom's spectral lines: after QED, on the ATOM page)
+- Your sound makes a hydrogen-like atom glow, and you hear its spectral lines. **On** switch at the top right
+  of the panel.
+- Bohr's rule: the electron's angular momentum comes in whole units, m v r = nħ. With the Coulomb force
+  holding it in orbit, that gives:
+  - the allowed orbits r = n² a₀ / Z (a₀ = 0.0529 nm)
+  - speeds v = Z α c / n (2188 km/s in hydrogen's ground state)
+  - energies E = −13.6 Z² / n² eV
+  - orbit frequencies f = 2 R c Z² / n³
+- A jump between orbits emits one photon with hν = E(upper) − E(lower): the Rydberg formula
+  1/λ = R Z² (1/n₁² − 1/n₂²). R includes the nucleus's recoil, so the wavelengths match the measured ones to
+  a few parts per million (H-alpha 656.47 nm).
+- **Charge**: the nucleus (Z = 1 hydrogen, 2 ionised helium, up to 10, Ne⁹⁺): lines go up as Z².
+  **Series**: the level the jumps end on: Lyman (1, ultraviolet), Balmer (2, visible), Paschen (3), Brackett
+  (4), Pfund (5) (infrared). **Rydberg**: the pitch scale, i.e. what R c becomes in sound, so every line keeps
+  its exact place relative to the others. **Temperature**: of the glowing gas. **Decay**: how long the lines
+  ring. **Mix**: blend with what went in.
+- Twelve lines of the series ring, each as bright as the physics says:
+  - how many atoms sit in its upper level (Boltzmann, g = 2n², at Temperature)
+  - how likely the jump is (Kramers' 1923 oscillator strength)
+  - how many photons per second (the Einstein A coefficient)
+  - each photon's energy
+  Each line rings for a time set by its upper level's radiative lifetime.
+- The panel works the formulas through for your atom, including the correspondence principle: high up, the
+  jump n → n−1 sounds at the orbit's own frequency. A table lists every line with:
+  - its real wavelength and colour, and its pitch
+  - its oscillator strength and Einstein A
+  - its brightness
+- The view shows:
+  - the atom, with its orbits (r ∝ n²), each electron going round at its true relative speed (∝ 1/n³), and the
+    jumps ringing now as photons in their real colours
+  - the energy ladder
+  - the lines in sound, coloured by their real light, with the orbit frequencies marked where the lines crowd
+
 **Sabine** (a real room's reverberation, from Sabine's equation: after QED, on the ROOM page)
 - Plays your sound in a room you build, and makes it ring exactly as long as **Sabine's equation** says.
   **On** switch at the top right of the panel.
@@ -250,11 +284,11 @@ A stereo chorus plugin with a live chromesthesia map (VST3, plus AU on Mac, plus
 - The readout shows the delay of the first image right now and how much later the second one arrives.
 
 Signal flow: input → Harmony → Unison → Chorus (Drive, Low/Mid/High Cut, chorus Mix) → Thermodynamics →
-Phonons → Quantum Jumps → Heisenberg → String Theory → QED → Sabine → Propagation → Shapiro → global Mix → Master.
+Phonons → Quantum Jumps → Heisenberg → String Theory → QED → Bohr → Sabine → Propagation → Shapiro → global Mix → Master.
 
-**Five pages:** the tabs at the top switch between **SOUND** (Modulation, Tone, Unison, Harmony, Output),
+**Six pages:** the tabs at the top switch between **SOUND** (Modulation, Tone, Unison, Harmony, Output),
 **PHYSICS** (Thermodynamics, Propagation, Shapiro Delay), **QUANTUM** (Phonons, Quantum Jumps, Heisenberg)
-**THEORY** (String Theory, QED) and **ROOM** (Sabine). Presets and the chromesthesia map are on both,
+**THEORY** (String Theory, QED), **ROOM** (Sabine) and **ATOM** (Bohr Model). Presets and the chromesthesia map are on both,
 everything keeps playing whichever page is showing, and the window remembers the page you left it on.
 On the Physics page each panel has a live view next to its knobs:
 - **Brownian motion** (Thermodynamics): the particles jiggling in their traps, glowing in the colour of the
@@ -269,7 +303,7 @@ On the Physics page each panel has a live view next to its knobs:
 its shape). It first opens at a size that fits your screen, and remembers the size you choose with the project.
 
 ## Presets
-Pick one of the 235 presets from the menu at the top right of the window (or your DAW's preset menu); the
+Pick one of the 250 presets from the menu at the top right of the window (or your DAW's preset menu); the
 arrows step through them. All presets are level-matched to the dry signal, so switching doesn't
 jump in volume, and none of them change the tuning reference you set on the map.
 
@@ -293,6 +327,8 @@ jump in volume, and none of them change the tuning reference you set on the map.
   squeezed light, an electron microscope, a fuzzy choir and more.
 - **String (15)**: a closed string, the self-dual radius, a T-dual pair, a ten-dimensional superstring,
   a Kaluza-Klein tower, winding modes, a Calabi-Yau choir, a cosmic string and more.
+- **Bohr (15)**: hydrogen's Lyman, Balmer, Paschen, Brackett and Pfund series, ionised helium and its Pickering
+  series, a lithium ion, a cool nebula and a hot star, a Rydberg atom, spectral bells and more.
 - **Sabine (15)**: Harvard's Fogg lecture hall (the room Sabine was asked to fix in 1895) before and after his
   cushions, Boston Symphony Hall (the first hall designed with his equation, 1900), a living room, a tiled
   bathroom, a concrete stairwell, a stone cathedral, a recording booth, a desert hall and a tropical one (the
@@ -387,12 +423,14 @@ solver, the textbook lens equations, equipartition and Newton's law of cooling, 
 matrix, Bose-Einstein statistics, detailed balance and exponential dwell times, the Gabor limit, level matching and T-duality, and for QED the Compton shift
 solved from energy and momentum conservation and the Klein-Nishina cross-section integrated numerically,
 and for Sabine the ISO 9613 air-absorption table, a worked example by hand, image sources against plain geometry,
-and the reverberation time measured from the sound itself, octave by octave, against the equation), so a wrong delay, Doppler
+and the reverberation time measured from the sound itself, octave by octave, against the equation, and for Bohr
+measured hydrogen and helium wavelengths, the Bohr radius from first principles, the correspondence principle,
+Kramers' strengths against the exact quantum values and Einstein A coefficients against the tabulated rates), so a wrong delay, Doppler
 shift, temperature, mode or jump rate fails the build. They run automatically on GitHub before every build. To run them yourself
 after building: `ctest --test-dir build -C Release`
 
 The whole-plugin tests (`tests/PluginHostTests.cpp`) run the real plugin at every sample rate from 44.1 to
-192 kHz with block sizes from 1 to 8192 samples, on mono, stereo and mono-to-stereo tracks, through all 235
+192 kHz with block sizes from 1 to 8192 samples, on mono, stereo and mono-to-stereo tracks, through all 250
 presets, random automation of every parameter, save and recall (including projects saved by older
 versions), and the editor. Then they load the built `Thesia.vst3` the way a DAW does and check it again.
 GitHub runs them on Linux; to run them yourself:

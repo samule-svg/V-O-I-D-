@@ -67,6 +67,8 @@ namespace TestSignal
         qed.setParams (ParamInfo::qedParams (v));                 qed.prepare (sr, 2);
         SabineEngine room;
         room.setParams (ParamInfo::sabineParams (v));             room.prepare (sr, 2);
+        BohrEngine atom;
+        atom.setParams (ParamInfo::bohrParams (v));               atom.prepare (sr, 2);
         propagation.setParams (ParamInfo::propagationParams (v)); propagation.prepare (sr, 2);
         shapiro.setParams (ParamInfo::shapiroParams (v));         shapiro.prepare (sr, 2);
 
@@ -85,6 +87,7 @@ namespace TestSignal
             heisenberg.process (p, 2, n);
             strings.process (p, 2, n);
             qed.process (p, 2, n);
+            atom.process (p, 2, n);
             room.process (p, 2, n);
             propagation.process (p, 2, n);
             shapiro.process (p, 2, n);

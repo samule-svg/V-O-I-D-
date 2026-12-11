@@ -22,6 +22,7 @@ namespace Palette
     const juce::Colour strings     (0xff80deea);   // pale cyan
     const juce::Colour qed         (0xffe040fb);   // electric magenta
     const juce::Colour sabine      (0xffe6c88a);   // warm sand
+    const juce::Colour bohr        (0xffff8fb8);   // the pink glow of hydrogen
 }
 
 // ---- Look and feel ------------------------------------------------------------
@@ -133,8 +134,8 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
       thermoOn ("Thermodynamics On", Palette::thermo), phononOn ("Phonons On", Palette::phonon),
       quantumOn ("Quantum Jumps On", Palette::quantum), heisOn ("Heisenberg On", Palette::heisenberg),
       stringOn ("String Theory On", Palette::strings), qedOn ("QED On", Palette::qed),
-      sabineOn ("Sabine On", Palette::sabine),
-      qedView (p), sabineView (p), stringView (p), uncertaintyView (p), dispersionView (p), levelView (p),
+      sabineOn ("Sabine On", Palette::sabine), bohrOn ("Bohr On", Palette::bohr),
+      qedView (p), sabineView (p), bohrView (p), stringView (p), uncertaintyView (p), dispersionView (p), levelView (p),
       particleView (p), propagationView (p), lensView (p),
       chromaMap (p), harmonyPanel (p), processorRef (p)
 {
@@ -143,7 +144,7 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
     struct Spec { const char* id; const char* name; juce::Colour accent; bool bipolar; };
     const auto mod = Palette::modulation, tone = Palette::tone, uni = Palette::unison, out = Palette::output;
     const auto prop = Palette::propagation, shap = Palette::shapiro, heat = Palette::thermo;
-    const auto phon = Palette::phonon, quan = Palette::quantum, heis = Palette::heisenberg, strg = Palette::strings, qedc = Palette::qed, sab = Palette::sabine;
+    const auto phon = Palette::phonon, quan = Palette::quantum, heis = Palette::heisenberg, strg = Palette::strings, qedc = Palette::qed, sab = Palette::sabine, bohr = Palette::bohr;
     const std::array<Spec, totalKnobs> specs {{
         { "rate", "Rate", mod, false },       { "depth", "Depth", mod, false },
         { "delay", "Delay", mod, false },     { "feedback", "Feedback", mod, true },
@@ -181,7 +182,10 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
         { "sabinelength", "Length", sab, false },   { "sabinewidth", "Width", sab, false },
         { "sabineheight", "Height", sab, false },   { "sabinedistance", "Distance", sab, false },
         { "sabinehumidity", "Humidity", sab, false }, { "sabinetemp", "Temperature", sab, false },
-        { "sabinemix", "Mix", sab, false }
+        { "sabinemix", "Mix", sab, false },
+        { "bohrcharge", "Charge", bohr, false },     { "bohrrydberg", "Rydberg", bohr, false },
+        { "bohrtemp", "Temperature", bohr, false },  { "bohrdecay", "Decay", bohr, false },
+        { "bohrmix", "Mix", bohr, false }
     }};
 
     for (size_t i = 0; i < knobs.size(); ++i)
@@ -239,6 +243,14 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
     addAndMakeVisible (sabineOn);
     sabineOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, "sabine", sabineOn);
     addAndMakeVisible (sabineView);
+    addAndMakeVisible (bohrOn);
+    bohrOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, "bohr", bohrOn);
+    addAndMakeVisible (bohrView);
+    for (int n1 = 1; n1 <= BohrEngine::numSeries; ++n1)
+        seriesBox.addItem (BohrEngine::seriesName (n1), n1);
+    seriesBox.setTooltip ("Which lower level the jumps end on: Lyman (1, ultraviolet), Balmer (2, visible), Paschen, Brackett, Pfund (infrared)");
+    addAndMakeVisible (seriesBox);
+    seriesAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.apvts, "bohrseries", seriesBox);
     {
         const char* ids[3] = { "sabinewalls", "sabinefloor", "sabineceiling" };
         const char* names[3] = { "WALLS", "FLOOR", "CEILING" };
@@ -266,7 +278,7 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
     atomAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.apvts, "quantumatom", atomBox);
 
     // Page tabs (header, centre)
-    for (auto* tab : { &soundTab, &physicsTab, &quantumTab, &theoryTab, &roomTab })
+    for (auto* tab : { &soundTab, &physicsTab, &quantumTab, &theoryTab, &roomTab, &atomTab })
     {
         tab->setClickingTogglesState (true);
         tab->setRadioGroupId (1);
@@ -288,6 +300,8 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
     theoryTab.onClick = [this] { if (theoryTab.getToggleState()) setPage (theoryPage); };
     roomTab.setTooltip ("Sabine: a real room's reverberation");
     roomTab.onClick = [this] { if (roomTab.getToggleState()) setPage (roomPage); };
+    atomTab.setTooltip ("Bohr: the atom's spectral lines");
+    atomTab.onClick = [this] { if (atomTab.getToggleState()) setPage (atomPage); };
 
     // Preset browser: Init, then the presets grouped by category
     presetBox.setTextWhenNothingSelected ("Presets");
@@ -331,7 +345,8 @@ void ThesiaBody::setPage (int newPage)
     {
         return i < soundPageKnobs ? soundPage : i < soundPageKnobs + physicsPageKnobs ? physicsPage
              : i < soundPageKnobs + physicsPageKnobs + quantumPageKnobs ? quantumPage
-             : i < soundPageKnobs + physicsPageKnobs + quantumPageKnobs + stringKnobs + qedKnobs ? theoryPage : roomPage;
+             : i < soundPageKnobs + physicsPageKnobs + quantumPageKnobs + stringKnobs + qedKnobs ? theoryPage
+             : i < soundPageKnobs + physicsPageKnobs + quantumPageKnobs + stringKnobs + qedKnobs + sabineKnobs ? roomPage : atomPage;
     };
     for (int i = 0; i < totalKnobs; ++i)
     {
@@ -353,6 +368,9 @@ void ThesiaBody::setPage (int newPage)
     qedOn.setVisible (page == theoryPage);
     qedView.setVisible (page == theoryPage);
     sabineOn.setVisible (page == roomPage);
+    bohrOn.setVisible (page == atomPage);
+    bohrView.setVisible (page == atomPage);
+    seriesBox.setVisible (page == atomPage);
     sabineView.setVisible (page == roomPage);
     for (size_t k = 0; k < 3; ++k)
     {
@@ -365,6 +383,7 @@ void ThesiaBody::setPage (int newPage)
     quantumTab.setToggleState (page == quantumPage, juce::dontSendNotification);
     theoryTab.setToggleState (page == theoryPage, juce::dontSendNotification);
     roomTab.setToggleState (page == roomPage, juce::dontSendNotification);
+    atomTab.setToggleState (page == atomPage, juce::dontSendNotification);
     if (processorRef.getUiPage() != page)
         processorRef.setUiPage (page);
     repaint();
@@ -406,6 +425,11 @@ void ThesiaBody::timerCallback()
     {
         repaint (sabineReadoutArea);
         repaint (equationArea);
+    }
+    if (page == atomPage)
+    {
+        repaint (bohrReadoutArea);
+        repaint (bohrTextArea);
     }
     if (page == quantumPage)
     {
@@ -496,6 +520,87 @@ void ThesiaBody::paint (juce::Graphics& g)
         g.drawText (text, area, juce::Justification::centredRight);
     };
     auto ms = [] (float v) { return v < 100.0f ? juce::String (v, 1) + " ms" : juce::String (juce::roundToInt (v)) + " ms"; };
+
+    if (page == atomPage)
+    {
+        section (bohrArea, "BOHR MODEL", Palette::bohr);
+        const bool bOn = bohrOn.getToggleState();
+        auto value = [this] (const char* id) { return processorRef.apvts.getRawParameterValue (id)->load(); };
+        const int Z = juce::roundToInt (value ("bohrcharge")), n1 = juce::roundToInt (value ("bohrseries")) + 1;
+        const double ry = value ("bohrrydberg"), kelvin = value ("bohrtemp"), decay = value ("bohrdecay");
+        const auto ls = BohrEngine::lines (Z, n1, ry, kelvin, decay);
+        auto hzText = [] (double f) { return f >= 1000.0 ? juce::String (f / 1000.0, 2) + " kHz" : juce::String (juce::roundToInt (f)) + " Hz"; };
+        auto sci = [] (double v)
+        {
+            const int e = (int) std::floor (std::log10 (v));
+            return juce::String (v / std::pow (10.0, e), 2) + "e" + juce::String (e);
+        };
+        readout (bohrReadoutArea,
+                 juce::String (BohrEngine::elementName (Z)) + "  |  " + BohrEngine::seriesName (n1) + " " + juce::String::fromUTF8 ("\xce\xb1")
+                     + " " + juce::String (ls[0].nm, 1) + " nm -> " + hzText (ls[0].hz) + "  |  limit " + hzText (ry * Z * Z / (n1 * n1)),
+                 bOn);
+
+        auto text = bohrTextArea.toFloat();
+        const auto hbar = juce::String::fromUTF8 ("\xc4\xa7"), alpha = juce::String::fromUTF8 ("\xce\xb1"), a0 = juce::String::fromUTF8 ("a\xe2\x82\x80");
+        const auto sq = juce::String::fromUTF8 ("\xc2\xb2"), cube = juce::String::fromUTF8 ("\xc2\xb3"), nu = juce::String::fromUTF8 ("\xce\xbd");
+        g.setColour (Palette::bohr.withAlpha (bOn ? 0.9f : 0.45f));
+        g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+        g.drawText ("BOHR'S ATOM: " + juce::String (BohrEngine::elementName (Z)) + " (Z = " + juce::String (Z) + "), " + juce::String (BohrEngine::seriesName (n1)).toUpperCase()
+                        + " SERIES (JUMPS DOWN TO n = " + juce::String (n1) + ")", text.removeFromTop (17.0f), juce::Justification::centredLeft);
+        const int nHigh = n1 + BohrEngine::numLines;
+        const juce::String lines[] = {
+            "m v r = n " + hbar + "   ->   r = n" + sq + " " + a0 + " / Z = " + juce::String (BohrEngine::radiusNm (1, Z), 4) + " n" + sq + " nm,   v = Z "
+                + alpha + " c / n = " + juce::String (juce::roundToInt (BohrEngine::speedKmPerS (1, Z))) + " km/s / n",
+            "E = -13.6 Z" + sq + " / n" + sq + " eV:   E1 = " + juce::String (BohrEngine::energyEv (1, Z), 1) + ",  E" + juce::String (n1) + " = "
+                + juce::String (BohrEngine::energyEv (n1, Z), 2) + ",  E" + juce::String (n1 + 1) + " = " + juce::String (BohrEngine::energyEv (n1 + 1, Z), 2) + " eV",
+            "h" + nu + " = E(upper) - E(lower)   ->   1/" + juce::String::fromUTF8 ("\xce\xbb") + " = R Z" + sq + " (1/n1" + sq + " - 1/n2" + sq + "),   R = "
+                + juce::String (BohrEngine::rydbergFor (Z) * 1.0e-7, 5) + " x 10^7 /m (with the nucleus's recoil)",
+            "orbit n = " + juce::String (nHigh) + " goes round " + sci (BohrEngine::orbitalHz (nHigh, Z)) + " times a second; its jump to "
+                + juce::String (nHigh - 1) + " is " + juce::String (BohrEngine::rydbergInfinity * BohrEngine::lightSpeed * Z * Z
+                    * (1.0 / ((nHigh - 1.0) * (nHigh - 1.0)) - 1.0 / ((double) nHigh * nHigh)) / BohrEngine::orbitalHz (nHigh, Z), 3)
+                + " x that (correspondence)",
+        };
+        g.setFont (juce::FontOptions (11.0f));
+        for (const auto& l : lines)
+        {
+            g.setColour (Palette::textDim);
+            g.drawFittedText (l, text.removeFromTop (15.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.75f);
+        }
+        text.removeFromTop (3.0f);
+        // The lines, one row each: wavelength and its colour, pitch, Kramers strength, Einstein A, brightness
+        const float cols[] = { 0.0f, 0.13f, 0.30f, 0.37f, 0.53f, 0.68f, 0.84f };
+        const char* heads[] = { "jump", "wavelength", "", "sound", "strength f", "A (1/s)", "brightness" };
+        auto cell = [&] (juce::Rectangle<float> row, int c) { return row.withX (row.getX() + row.getWidth() * cols[c]).withWidth (row.getWidth() * ((c < 6 ? cols[c + 1] : 1.0f) - cols[c])); };
+        g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+        g.setColour (Palette::textDim.withAlpha (0.8f));
+        auto headRow = text.removeFromTop (14.0f);
+        for (int c = 0; c < 7; ++c) g.drawText (heads[c], cell (headRow, c), juce::Justification::centredLeft);
+        double brightest = 1.0e-300;
+        for (const auto& l : ls) brightest = std::max (brightest, l.power);
+        g.setFont (juce::FontOptions (10.5f));
+        const float rowHeight = std::min (13.5f, text.getHeight() / (float) BohrEngine::numLines);
+        for (const auto& l : ls)
+        {
+            auto row = text.removeFromTop (rowHeight);
+            const bool audible = l.hz >= 20.0 && l.hz < 20000.0;
+            g.setColour (Palette::textBright.withAlpha (bOn ? (audible ? 0.9f : 0.4f) : 0.4f));
+            g.drawText (juce::String (l.upper) + " -> " + juce::String (n1), cell (row, 0), juce::Justification::centredLeft);
+            g.drawText (l.nm < 1000.0 ? juce::String (l.nm, 1) + " nm" : juce::String (l.nm / 1000.0, 3) + " um", cell (row, 1), juce::Justification::centredLeft);
+            g.setColour (BohrView::wavelengthColour (l.nm));
+            g.fillRoundedRectangle (cell (row, 2).withSizeKeepingCentre (18.0f, 7.0f), 2.0f);
+            g.setColour (Palette::textBright.withAlpha (bOn ? (audible ? 0.9f : 0.4f) : 0.4f));
+            g.drawText (audible ? hzText (l.hz) : juce::String ("inaudible"), cell (row, 3), juce::Justification::centredLeft);
+            g.drawText (juce::String (l.strength, l.strength < 0.01 ? 5 : 4), cell (row, 4), juce::Justification::centredLeft);
+            g.drawText (sci (l.a), cell (row, 5), juce::Justification::centredLeft);
+            const auto bar = cell (row, 6).withSizeKeepingCentre (cell (row, 6).getWidth(), 6.0f);
+            const float frac = (float) juce::jlimit (0.0, 1.0, 1.0 + std::log10 (l.power / brightest) / 4.0);   // 4 decades
+            g.setColour (Palette::bohr.withAlpha (0.15f));
+            g.fillRect (bar);
+            g.setColour (Palette::bohr.withAlpha (bOn ? 0.85f : 0.35f));
+            g.fillRect (bar.withWidth (bar.getWidth() * frac));
+        }
+        return;
+    }
 
     if (page == roomPage)
     {
@@ -678,7 +783,7 @@ void ThesiaBody::resized()
     headerArea = area.removeFromTop (logoDisplayHeight + 12);
     {
         // Preset row on the right of the header, version text above it
-        auto row = headerArea.withTrimmedBottom (6).removeFromRight (360).withSizeKeepingCentre (360, 30);
+        auto row = headerArea.withTrimmedBottom (6).removeFromRight (300).withSizeKeepingCentre (300, 30);
         versionArea = row.withY (row.getY() - 24).withHeight (18);
         nextPreset.setBounds (row.removeFromRight (30).reduced (8, 9));
         row.removeFromRight (6);
@@ -686,12 +791,12 @@ void ThesiaBody::resized()
         row.removeFromLeft (6);
         presetBox.setBounds (row);
 
-        // Page tabs in the gap between the logo (left) and the preset browser (right, 360 wide)
-        const int gapLeft = headerArea.getX() + 226, gapRight = headerArea.getRight() - 360 - 12;
-        const int tabsWidth = juce::jmin (444, gapRight - gapLeft), tabWidth = (tabsWidth - 4 * 6) / 5;
+        // Page tabs in the gap between the logo (left) and the preset browser (right, 300 wide)
+        const int gapLeft = headerArea.getX() + 226, gapRight = headerArea.getRight() - 300 - 12;
+        const int tabsWidth = juce::jmin (504, gapRight - gapLeft), tabWidth = (tabsWidth - 5 * 6) / 6;
         auto tabs = headerArea.withTrimmedBottom (6).withSizeKeepingCentre (tabsWidth, 30)
                               .withX (gapLeft + juce::jmax (0, (gapRight - gapLeft - tabsWidth) / 2));
-        for (auto* tab : { &soundTab, &physicsTab, &quantumTab, &theoryTab, &roomTab })
+        for (auto* tab : { &soundTab, &physicsTab, &quantumTab, &theoryTab, &roomTab, &atomTab })
         {
             tab->setBounds (tabs.removeFromLeft (tabWidth));
             tabs.removeFromLeft (6);
@@ -760,6 +865,9 @@ void ThesiaBody::resized()
     // worked through underneath them; the views on the right
     sabineArea = pageArea;
     placeSwitch (sabineOn, sabineArea);
+    bohrArea = pageArea;
+    placeSwitch (bohrOn, bohrArea);
+    seriesBox.setBounds (bohrArea.getRight() - 14 - 76 - 10 - 120, bohrArea.getY() + 3, 120, 20);
     atomBox.setBounds (quantumArea.getRight() - 14 - 76 - 10 - 120, quantumArea.getY() + 3, 120, 20);
     // Readouts sit in the title row, between the title and the On switch
     auto readoutIn = [] (juce::Rectangle<int> panel)
@@ -775,6 +883,7 @@ void ThesiaBody::resized()
     stringReadoutArea = readoutIn (stringArea);
     qedReadoutArea = readoutIn (qedArea);
     sabineReadoutArea = readoutIn (sabineArea);
+    bohrReadoutArea = readoutIn (bohrArea).withTrimmedRight (130);
     auto viewIn = [knobPart] (juce::Rectangle<int> panel)
     {
         return panel.withTrimmedLeft (knobPart + 10).withTrimmedRight (14).withTrimmedTop (28).withTrimmedBottom (10);
@@ -788,6 +897,7 @@ void ThesiaBody::resized()
     stringView.setBounds (viewIn (stringArea));
     qedView.setBounds (viewIn (qedArea));
     sabineView.setBounds (viewIn (sabineArea));
+    bohrView.setBounds (viewIn (bohrArea));
 
     unisonOn.setBounds (unisonArea.getRight() - 14 - 76, unisonArea.getY() + 3, 76, 20);
     harmonyPanel.setBounds (harmonyArea.reduced (14, 0).withTrimmedTop (28).withTrimmedBottom (10));
@@ -869,6 +979,12 @@ void ThesiaBody::resized()
             materialBoxes[k].setBounds (cell.removeFromTop (22));
         }
         equationArea = sabineArea.withWidth (knobPart).withY (row2.getBottom() + 2).withBottom (sabineArea.getBottom() - 8).reduced (22, 0);
+    }
+    {
+        const size_t firstAtom = (size_t) (soundPageKnobs + physicsPageKnobs + quantumPageKnobs + stringKnobs + qedKnobs + sabineKnobs);
+        const auto row = bohrArea.withWidth (knobPart).withHeight (24 + 112);
+        layoutPanel (row, firstAtom, bohrKnobs);
+        bohrTextArea = bohrArea.withWidth (knobPart).withY (row.getBottom() + 2).withBottom (bohrArea.getBottom() - 6).reduced (22, 0);
     }
 }
 
@@ -2025,5 +2141,203 @@ void SabineView::drawAbsorption (juce::Graphics& g, juce::Rectangle<float> area,
         cell.removeFromLeft (3.0f);
         g.setColour (juce::Colour (0xff8a93a6));
         g.drawText (names[k], cell, juce::Justification::centredLeft);
+    }
+}
+
+// ---- Bohr: the atom, its energy ladder and its spectrum ----------------------------------------
+
+BohrView::BohrView (ChorusAudioProcessor& p) : processor (p)
+{
+    startTimerHz (30);
+}
+
+juce::Colour BohrView::wavelengthColour (double nm)
+{
+    // Piecewise approximation of the visible spectrum (after Dan Bruton), dimmed at the edges
+    if (nm < 380.0) return juce::Colour (0xff7c4dff).withAlpha (0.55f);   // ultraviolet: shown as a dim violet
+    if (nm > 750.0) return juce::Colour (0xffb71c1c).withAlpha (0.55f);   // infrared: a dim deep red
+    double r = 0.0, g = 0.0, b = 0.0;
+    if (nm < 440.0)      { r = (440.0 - nm) / 60.0; b = 1.0; }
+    else if (nm < 490.0) { g = (nm - 440.0) / 50.0; b = 1.0; }
+    else if (nm < 510.0) { g = 1.0; b = (510.0 - nm) / 20.0; }
+    else if (nm < 580.0) { r = (nm - 510.0) / 70.0; g = 1.0; }
+    else if (nm < 645.0) { r = 1.0; g = (645.0 - nm) / 65.0; }
+    else                 { r = 1.0; }
+    const double edge = nm < 420.0 ? 0.3 + 0.7 * (nm - 380.0) / 40.0 : nm > 700.0 ? 0.3 + 0.7 * (750.0 - nm) / 50.0 : 1.0;
+    auto c = [edge] (double v) { return (juce::uint8) juce::jlimit (0.0, 255.0, 255.0 * std::pow (v * edge, 0.8)); };
+    return juce::Colour (c (r), c (g), c (b));
+}
+
+void BohrView::paint (juce::Graphics& g)
+{
+    const auto bounds = getLocalBounds().toFloat();
+    drawViewBackground (g, bounds, "THE ATOM");
+    auto value = [this] (const char* id) { return processor.apvts.getRawParameterValue (id)->load(); };
+    const bool on = value ("bohr") >= 0.5f;
+    const float a = on ? 1.0f : 0.4f;
+    const int Z = juce::roundToInt (value ("bohrcharge")), n1 = juce::roundToInt (value ("bohrseries")) + 1;
+    const double ry = value ("bohrrydberg");
+    const auto ls = BohrEngine::lines (Z, n1, ry, value ("bohrtemp"), value ("bohrdecay"));
+    const auto sc = processor.getBohrScene();
+    float loudest = 1.0e-9f;
+    for (float l : sc.level) loudest = std::max (loudest, l);
+    auto glowOf = [&] (int k) { return on ? juce::jlimit (0.0f, 1.0f, std::sqrt (sc.level[(size_t) k] / loudest)) : 0.0f; };
+    const auto dim = juce::Colour (0xff8a93a6);
+
+    auto area = bounds.reduced (12.0f, 6.0f).withTrimmedTop (14.0f);
+    auto top = area.removeFromTop (area.getHeight() * 0.64f);
+    area.removeFromTop (4.0f);
+    auto atomArea = top.removeFromLeft (top.getWidth() * 0.55f);
+    top.removeFromLeft (8.0f);
+
+    // ---- The atom: orbits r ~ n^2, electrons going round at 1/n^3 --------------------------------
+    {
+        const int nMax = std::min (n1 + 5, 9);
+        const auto centre = atomArea.getCentre();
+        const float rMax = std::min (atomArea.getWidth(), atomArea.getHeight()) * 0.5f - 6.0f;
+        auto radius = [&] (int n) { return rMax * (float) (n * n) / (float) (nMax * nMax); };
+        for (int n = 1; n <= nMax; ++n)
+        {
+            const bool lower = n == n1;
+            g.setColour ((lower ? Palette::bohr : juce::Colours::white).withAlpha ((lower ? 0.5f : 0.14f) * a));
+            g.drawEllipse (juce::Rectangle<float> (2.0f * radius (n), 2.0f * radius (n)).withCentre (centre), lower ? 1.3f : 1.0f);
+            // the electron's place on this orbit: angular speed falls as 1/n^3
+            const float angle = phase * 6.0f / (float) (n * n * n) + (float) n * 1.7f;
+            const juce::Point<float> e (centre.x + radius (n) * std::cos (angle), centre.y + radius (n) * std::sin (angle));
+            g.setColour (juce::Colour (0xff80deea).withAlpha ((n <= n1 + 1 ? 0.8f : 0.35f) * a));
+            g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre (e));
+            if (n == nMax || n <= 3 || lower)
+            {
+                g.setFont (juce::FontOptions (8.5f));
+                g.setColour (dim.withAlpha (0.8f));
+                g.drawText ("n=" + juce::String (n), juce::Rectangle<float> (30.0f, 10.0f).withCentre ({ centre.x + radius (n) * 0.7071f + 12.0f, centre.y - radius (n) * 0.7071f - 4.0f }),
+                            juce::Justification::centred);
+            }
+        }
+        // Photons from the jumps ringing now: a wave leaving from the upper orbit, in the line's colour
+        for (int k = 0; k < BohrEngine::numLines; ++k)
+        {
+            const float glow = glowOf (k);
+            const int up = ls[(size_t) k].upper;
+            if (glow < 0.08f || up > nMax)
+                continue;
+            const float ang = -0.6f + 0.42f * (float) k;
+            const juce::Point<float> u (std::cos (ang), std::sin (ang));
+            const auto from = centre + u * radius (up), to = centre + u * radius (n1);
+            const auto colour = wavelengthColour (ls[(size_t) k].nm);
+            g.setColour (colour.withAlpha (0.8f * glow));
+            g.drawArrow ({ from, to }, 1.2f, 5.0f, 5.0f);
+            juce::Path wave;
+            const juce::Point<float> nrm (-u.y, u.x);
+            const float start = radius (up) + 4.0f, len = 34.0f, lambda = 4.0f + 0.8f * (float) k;
+            for (int i = 0; i <= 40; ++i)
+            {
+                const float s = start + len * (float) i / 40.0f;
+                const auto pt = centre + u * s + nrm * (2.5f * std::sin (6.2831853f * s / lambda - phase * 12.0f));
+                if (i == 0) wave.startNewSubPath (pt); else wave.lineTo (pt);
+            }
+            g.strokePath (wave, juce::PathStrokeType (1.2f));
+        }
+        // The nucleus: Z protons
+        for (int p = 0; p < Z; ++p)
+        {
+            const float ang = 6.2831853f * (float) p / (float) Z;
+            const float rr = Z == 1 ? 0.0f : 3.0f + 0.4f * (float) Z;
+            g.setColour (juce::Colour (0xfff44820).withAlpha (a));
+            g.fillEllipse (juce::Rectangle<float> (5.0f, 5.0f).withCentre ({ centre.x + rr * std::cos (ang), centre.y + rr * std::sin (ang) }));
+        }
+        g.setFont (juce::FontOptions (9.0f));
+        g.setColour (dim);
+        g.drawText ("radius ~ n" + juce::String::fromUTF8 ("\xc2\xb2") + ", speed round ~ 1/n" + juce::String::fromUTF8 ("\xc2\xb3"),
+                    atomArea.removeFromBottom (11.0f), juce::Justification::centredLeft);
+    }
+
+    // ---- The energy ladder: E_n = -13.6 Z^2 / n^2 eV, the jumps ringing now ----------------------
+    {
+        g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
+        g.setColour (dim);
+        g.drawText ("ENERGY LEVELS (eV)", top.removeFromTop (12.0f), juce::Justification::centredLeft);
+        auto plot = top.reduced (0.0f, 4.0f).withTrimmedLeft (34.0f);
+        const double eLow = BohrEngine::energyEv (n1, Z);
+        auto toY = [&] (double e) { return plot.getY() + plot.getHeight() * (float) (e / eLow); };   // 0 at the top, E(n1) at the bottom
+        g.setFont (juce::FontOptions (8.5f));
+        const float dashes[] = { 3.0f, 3.0f };
+        g.setColour (juce::Colours::white.withAlpha (0.3f * a));
+        g.drawDashedLine ({ plot.getX(), toY (0.0), plot.getRight(), toY (0.0) }, dashes, 2, 1.0f);
+        g.setColour (dim);
+        g.drawText ("ionised", juce::Rectangle<float> (plot.getRight() - 40.0f, toY (0.0) - 11.0f, 40.0f, 10.0f), juce::Justification::centredRight);
+        for (int n = n1; n <= n1 + BohrEngine::numLines; ++n)
+        {
+            const float y = toY (BohrEngine::energyEv (n, Z));
+            g.setColour (juce::Colours::white.withAlpha ((n == n1 ? 0.7f : 0.25f) * a));
+            g.drawHorizontalLine (juce::roundToInt (y), plot.getX(), plot.getRight());
+            if (n <= n1 + 3 || n == n1 + BohrEngine::numLines)
+            {
+                g.setColour (dim);
+                g.drawText ("n=" + juce::String (n) + "  " + juce::String (BohrEngine::energyEv (n, Z), std::abs (BohrEngine::energyEv (n, Z)) < 10.0 ? 2 : 0),
+                            juce::Rectangle<float> (plot.getX() - 34.0f, y - 5.0f, 70.0f, 10.0f).withX (top.getX()), juce::Justification::centredLeft);
+            }
+        }
+        for (int k = 0; k < BohrEngine::numLines; ++k)
+        {
+            const float x = plot.getX() + 36.0f + (plot.getWidth() - 44.0f) * (float) k / (float) (BohrEngine::numLines - 1);
+            const auto colour = wavelengthColour (ls[(size_t) k].nm);
+            const float glow = glowOf (k);
+            const juce::Point<float> from (x, toY (BohrEngine::energyEv (ls[(size_t) k].upper, Z))), to (x, toY (eLow));
+            g.setColour (colour.withAlpha ((0.25f + 0.75f * glow) * a));
+            g.drawArrow ({ from, to }, 0.8f + 2.0f * glow, 4.0f, 4.0f);
+        }
+    }
+
+    // ---- The spectrum in sound: each line in its real colour, the orbit frequencies marked -------
+    {
+        g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
+        g.setColour (dim);
+        g.drawText ("THE LINES IN SOUND (colour: the real light)   |   ticks: orbit frequencies, where the lines crowd",
+                    area.removeFromTop (12.0f), juce::Justification::centredLeft);
+        auto plot = area.withTrimmedBottom (12.0f).withTrimmedTop (4.0f);
+        const double lo = 20.0, hi = 20000.0;
+        auto toX = [&] (double f) { return plot.getX() + plot.getWidth() * (float) (std::log (f / lo) / std::log (hi / lo)); };
+        g.setColour (juce::Colours::white.withAlpha (0.04f));
+        g.fillRect (plot);
+        g.setFont (juce::FontOptions (9.0f));
+        for (double t : { 20.0, 100.0, 1000.0, 10000.0 })
+        {
+            g.setColour (dim.withAlpha (0.7f));
+            g.drawText (t >= 1000.0 ? juce::String (juce::roundToInt (t / 1000.0)) + "k" : juce::String (juce::roundToInt (t)),
+                        juce::Rectangle<float> (toX (t) - 15.0f, plot.getBottom() + 1.0f, 30.0f, 10.0f), juce::Justification::centred);
+        }
+        // the series limit, where the lines end
+        const double limit = ry * Z * Z / (n1 * n1);
+        const float dashes[] = { 3.0f, 3.0f };
+        if (limit > lo && limit < hi)
+        {
+            g.setColour (juce::Colours::white.withAlpha (0.35f * a));
+            g.drawDashedLine ({ toX (limit), plot.getY(), toX (limit), plot.getBottom() }, dashes, 2, 1.0f);
+            g.setColour (dim);
+            g.drawText ("limit", juce::Rectangle<float> (toX (limit) + 2.0f, plot.getY(), 30.0f, 10.0f), juce::Justification::centredLeft);
+        }
+        for (int k = 0; k < BohrEngine::numLines; ++k)
+        {
+            const auto& l = ls[(size_t) k];
+            // the orbit frequency of the upper level, in the same units (2 Ry Z^2 / n^3)
+            const double orbit = 2.0 * ry * Z * Z / std::pow ((double) l.upper, 3.0);
+            if (orbit > lo && orbit < hi)
+            {
+                g.setColour (juce::Colours::white.withAlpha (0.3f * a));
+                g.drawVerticalLine (juce::roundToInt (toX (orbit)), plot.getBottom() - 6.0f, plot.getBottom());
+            }
+            if (l.hz < lo || l.hz > hi)
+                continue;
+            const float x = toX (l.hz), glow = glowOf (k);
+            const auto colour = wavelengthColour (l.nm);
+            g.setColour (colour.withAlpha (0.18f * a));
+            g.fillRect (juce::Rectangle<float> (x - 0.75f, plot.getY(), 1.5f, plot.getHeight()));
+            const float h = plot.getHeight() * (0.15f + 0.85f * glow);
+            g.setColour (colour.withAlpha (0.25f * glow));
+            g.fillRect (juce::Rectangle<float> (x - 3.5f, plot.getBottom() - h, 7.0f, h));
+            g.setColour (colour.withAlpha ((0.5f + 0.5f * glow) * a));
+            g.fillRect (juce::Rectangle<float> (x - 1.0f, plot.getBottom() - h, 2.0f, h));
+        }
     }
 }

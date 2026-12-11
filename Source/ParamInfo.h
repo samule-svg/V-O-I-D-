@@ -17,6 +17,7 @@
 #include "StringEngine.h"
 #include "QEDEngine.h"
 #include "SabineEngine.h"
+#include "BohrEngine.h"
 
 #include <array>
 #include <cmath>
@@ -42,6 +43,7 @@ namespace ParamInfo
         qed, qedmass, qedangle, qedaperture, qedcoupling, qedmix,
         sabine, sabinelength, sabinewidth, sabineheight, sabinewalls, sabinefloor, sabineceiling,
         sabinehumidity, sabinetemp, sabinedistance, sabinemix,
+        bohr, bohrcharge, bohrseries, bohrrydberg, bohrtemp, bohrdecay, bohrmix,
         count
     };
 
@@ -133,6 +135,13 @@ namespace ParamInfo
             { "sabinetemp",      SabineEngine::minTemperature, SabineEngine::maxTemperature, 20.0f },
             { "sabinedistance",  SabineEngine::minDistance,    SabineEngine::maxDistance,     4.0f },
             { "sabinemix",       0.0f,                         100.0f,                       40.0f },
+            { "bohr",            0.0f,                         1.0f,                          0.0f },
+            { "bohrcharge",      (float) BohrEngine::minZ,     (float) BohrEngine::maxZ,      1.0f },
+            { "bohrseries",      0.0f,                         (float) BohrEngine::numSeries - 1.0f, 1.0f },
+            { "bohrrydberg",     BohrEngine::minRydberg,       BohrEngine::maxRydberg,     4000.0f },
+            { "bohrtemp",        BohrEngine::minTemperature,   BohrEngine::maxTemperature, 10000.0f },
+            { "bohrdecay",       BohrEngine::minDecay,         BohrEngine::maxDecay,          1.0f },
+            { "bohrmix",         0.0f,                         100.0f,                       40.0f },
         }};
         return s;
     }
@@ -316,6 +325,19 @@ namespace ParamInfo
         p.temperature = get (v, sabinetemp);
         p.distance    = get (v, sabinedistance);
         p.mix         = get (v, sabinemix) * 0.01f;
+        return p;
+    }
+
+    inline BohrEngine::Params bohrParams (const Values& v)
+    {
+        BohrEngine::Params p;
+        p.enabled     = get (v, bohr) >= 0.5f;
+        p.charge      = (int) std::lround (get (v, bohrcharge));
+        p.series      = (int) std::lround (get (v, bohrseries)) + 1;   // the menu's first entry is Lyman (n1 = 1)
+        p.rydbergHz   = get (v, bohrrydberg);
+        p.temperature = get (v, bohrtemp);
+        p.decay       = get (v, bohrdecay);
+        p.mix         = get (v, bohrmix) * 0.01f;
         return p;
     }
 }

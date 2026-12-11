@@ -490,6 +490,47 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChorusAudioProcessor::create
         NormalisableRange<float> (0.0f, 100.0f, 0.1f), 40.0f,
         Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
 
+    // ---- Bohr (version 14): the atom's spectral lines ---------------------------------------
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "bohr", 14 }, "Bohr Atom", false));
+    p.push_back (std::make_unique<AudioParameterInt> (ParameterID { "bohrcharge", 14 }, "Nuclear Charge",
+        BohrEngine::minZ, BohrEngine::maxZ, 1,
+        AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) { return "Z " + String (v) + " " + BohrEngine::elementName (v); })
+                                     .withValueFromStringFunction ([] (const String& t)
+                                     {
+                                         // "Z 3 Li2+" or "3": the first number is the charge
+                                         const auto rest = t.containsChar ('Z') ? t.fromFirstOccurrenceOf ("Z", false, false) : t;
+                                         return rest.trim().getIntValue();
+                                     })));
+    {
+        StringArray series;
+        for (int n1 = 1; n1 <= BohrEngine::numSeries; ++n1)
+            series.add (BohrEngine::seriesName (n1));
+        p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "bohrseries", 14 }, "Series", series, 1));
+    }
+    NormalisableRange<float> rydbergRange (BohrEngine::minRydberg, BohrEngine::maxRydberg, 1.0f);
+    rydbergRange.setSkewForCentre (4000.0f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "bohrrydberg", 14 }, "Rydberg",
+        rydbergRange, 4000.0f, Attr().withStringFromValueFunction ([hz] (float v, int) { return hz (v); })
+                                     .withValueFromStringFunction (parse (4000.0f))));
+    NormalisableRange<float> kelvinRange (BohrEngine::minTemperature, BohrEngine::maxTemperature, 10.0f);
+    kelvinRange.setSkewForCentre (10000.0f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "bohrtemp", 14 }, "Gas Temperature",
+        kelvinRange, 10000.0f, Attr().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " K"; })
+                                     .withValueFromStringFunction (number)));   // "K" is kelvin here, not kilo
+    NormalisableRange<float> bohrDecayRange (BohrEngine::minDecay, BohrEngine::maxDecay, 0.001f);
+    bohrDecayRange.setSkewForCentre (1.0f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "bohrdecay", 14 }, "Line Decay",
+        bohrDecayRange, 1.0f, Attr().withStringFromValueFunction ([] (float v, int) { return v < 1.0f ? String (roundToInt (v * 1000.0f)) + " ms" : String (v, 2) + " s"; })
+                                    .withValueFromStringFunction ([] (const String& t)
+                                    {
+                                        const auto l = t.trim().toLowerCase();
+                                        const float v = l.retainCharacters ("0123456789.").getFloatValue();
+                                        return l.contains ("ms") ? v * 0.001f : v;
+                                    })));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "bohrmix", 14 }, "Bohr Mix",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 40.0f,
+        Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
+
     return { p.begin(), p.end() };
 }
 
@@ -545,6 +586,8 @@ void ChorusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     strings.prepare (sampleRate, getTotalNumOutputChannels());
     qed.setParams (ParamInfo::qedParams (currentValues()));
     qed.prepare (sampleRate, getTotalNumOutputChannels());
+    atom.setParams (ParamInfo::bohrParams (currentValues()));
+    atom.prepare (sampleRate, getTotalNumOutputChannels());
     room.setParams (ParamInfo::sabineParams (currentValues()));
     room.prepare (sampleRate, getTotalNumOutputChannels());
     vizSampleRate.store (sampleRate);
@@ -564,6 +607,7 @@ void ChorusAudioProcessor::reset()
     strings.reset();
     qed.reset();
     room.reset();
+    atom.reset();
 }
 
 void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -600,6 +644,7 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         strings.setParams (ParamInfo::stringParams (values));
         qed.setParams (ParamInfo::qedParams (values));
         room.setParams (ParamInfo::sabineParams (values));
+        atom.setParams (ParamInfo::bohrParams (values));
     }
     if (snapPending.exchange (false))
     {
@@ -612,6 +657,7 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         strings.snapToTarget();
         qed.snapToTarget();
         room.snapToTarget();
+        atom.snapToTarget();
         engine.snapToTarget();
         harmony.snapToTarget();
         unison.snapToTarget();
@@ -626,7 +672,7 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         dryCopy.copyFrom (ch, 0, buffer, ch, 0, numSamples);
 
     // Harmony -> Unison -> Chorus -> Thermodynamics -> Phonons -> Quantum Jumps -> Heisenberg
-    // -> String Theory -> QED -> Sabine room -> Propagation -> Shapiro -> global Mix and Master
+    // -> String Theory -> QED -> Bohr atom -> Sabine room -> Propagation -> Shapiro -> global Mix and Master
     harmony.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     unison.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     engine.process (buffer.getArrayOfWritePointers(), chans, numSamples);
@@ -636,6 +682,7 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     heisenberg.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     strings.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     qed.process (buffer.getArrayOfWritePointers(), chans, numSamples);
+    atom.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     room.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     propagation.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     shapiro.process (buffer.getArrayOfWritePointers(), chans, numSamples);
@@ -690,6 +737,11 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     qedAngle.store (qed.getCurrent().angleDeg);
     qedAperture.store (qed.getCurrent().apertureDeg);
     qedCoupling.store (qed.getCurrent().coupling);
+    for (int k = 0; k < BohrEngine::numLines; ++k)
+    {
+        bohrHz[(size_t) k].store ((float) atom.getLineHz (k));
+        bohrLevel[(size_t) k].store (atom.getLineLevel (k));
+    }
     roomLevelDb.store ((float) (10.0 * std::log10 (room.getLateLevel() + 1.0e-12)));
     {
         // Scaled for the view so the hottest bath (3000 K) fills about a third of a lane each way
@@ -712,6 +764,14 @@ double ChorusAudioProcessor::getTailLengthSeconds() const
     if (on ("heis"))        tail += HeisenbergEngine::tailSeconds();
     if (on ("string"))      tail += 8.0 * value ("stringdecay");
     if (on ("qed"))         tail += QEDEngine::tailSeconds();
+    if (on ("bohr"))
+    {
+        const auto ls = BohrEngine::lines ((int) value ("bohrcharge"), (int) value ("bohrseries") + 1, value ("bohrrydberg"),
+                                           value ("bohrtemp"), value ("bohrdecay"));
+        double longest = 0.0;
+        for (const auto& l : ls) longest = std::max (longest, l.decay);
+        tail += longest + 0.1;
+    }
     if (on ("sabine"))
     {
         const auto a = SabineEngine::analyse (value ("sabinelength"), value ("sabinewidth"), value ("sabineheight"),
@@ -728,7 +788,7 @@ double ChorusAudioProcessor::maxTailSeconds()
 {
     return ChorusEngine::tailSeconds() + 0.1 + ThermoEngine::maxDelaySeconds() + 8.0 * PhononEngine::maxLifetime
          + HeisenbergEngine::tailSeconds() + 8.0 * StringEngine::maxDecay + QEDEngine::tailSeconds()
-         + SabineEngine::maxTailSeconds()
+         + SabineEngine::maxTailSeconds() + 10.1
          + PropagationEngine::maxDelaySeconds() + ShapiroEngine::maxDelaySeconds();
 }
 
@@ -766,6 +826,17 @@ ChorusAudioProcessor::StringScene ChorusAudioProcessor::getStringScene() const
         sc.level[m] = stringLevel[m].load();
     }
     sc.tensionHz = stringTension.load(); sc.radius = stringRadius.load(); sc.dimensions = stringDims.load();
+    return sc;
+}
+
+ChorusAudioProcessor::BohrScene ChorusAudioProcessor::getBohrScene() const
+{
+    BohrScene sc;
+    for (size_t k = 0; k < sc.hz.size(); ++k)
+    {
+        sc.hz[k] = bohrHz[k].load();
+        sc.level[k] = bohrLevel[k].load();
+    }
     return sc;
 }
 

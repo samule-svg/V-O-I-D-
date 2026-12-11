@@ -135,6 +135,9 @@ namespace
         setParam (s, "sabineheight", 20.0f); setParam (s, "sabinewalls", 7.0f); setParam (s, "sabinefloor", 7.0f);
         setParam (s, "sabineceiling", 7.0f); setParam (s, "sabinehumidity", 100.0f); setParam (s, "sabinetemp", 0.0f);
         setParam (s, "sabinedistance", 30.0f); setParam (s, "sabinemix", 100.0f);
+        setParam (s, "bohr", 1.0f);     setParam (s, "bohrcharge", 1.0f);       setParam (s, "bohrseries", 4.0f);
+        setParam (s, "bohrrydberg", 20000.0f); setParam (s, "bohrtemp", 100000.0f); setParam (s, "bohrdecay", 5.0f);
+        setParam (s, "bohrmix", 100.0f);
     }
 
     // ------------------------------------------------------------------
@@ -181,6 +184,9 @@ namespace
         check (p.apvts.getRawParameterValue ("string")->load() < 0.5f, "String Theory is off by default");
         check (p.apvts.getRawParameterValue ("qed")->load() < 0.5f, "QED is off by default");
         check (p.apvts.getRawParameterValue ("sabine")->load() < 0.5f, "Sabine is off by default");
+        check (p.apvts.getRawParameterValue ("bohr")->load() < 0.5f, "Bohr is off by default");
+        auto* series = p.apvts.getParameter ("bohrseries");
+        check (series->getText (series->getValue(), 64) == "Balmer", "the series defaults to Balmer");
         auto* walls = p.apvts.getParameter ("sabinewalls");
         check (walls->getText (walls->getValue(), 64) == "Plaster", "the walls default to plaster");
         auto* focus = p.apvts.getParameter ("heisfocus");
@@ -195,7 +201,7 @@ namespace
         check (speed->getText (speed->getValueForText ("water"), 64) == "1481 m/s", "typing 'water' sets 1481 m/s");
         auto* mass = p.apvts.getParameter ("shapiromass");
         check (mass->getText (mass->getValueForText ("1.5k"), 64) == "1.5k suns", "typing '1.5k' sets 1500 suns");
-        check (p.getNumPrograms() == 236, "Init + 235 presets");
+        check (p.getNumPrograms() == 251, "Init + 250 presets");
     }
 
     // ------------------------------------------------------------------
@@ -380,6 +386,25 @@ namespace
             check (p->getRoomLevelDb() < -40.0f, "and the view's level meter has followed it down");
         }
         {
+            // Bohr through the whole plugin: the default atom (hydrogen, Balmer, R c = 4 kHz) puts
+            // H-alpha at 4000 (1/4 - 1/9) = 555.6 Hz, and the view sees it
+            auto p = makeProcessor (1, 1, sr, 256);
+            setParam (p->apvts, "mix", 0.0f);
+            setParam (p->apvts, "bohr", 1.0f); setParam (p->apvts, "bohrmix", 100.0f);
+            p->prepareToPlay (sr, 256);
+            juce::AudioBuffer<float> buf (1, 256);
+            juce::MidiBuffer midi;
+            juce::Random rng (3);
+            for (int pos = 0; pos < 256 * 100; pos += 256)
+            {
+                for (int i = 0; i < 256; ++i) buf.setSample (0, i, rng.nextFloat() - 0.5f);
+                p->processBlock (buf, midi);
+            }
+            const auto sc = p->getBohrScene();
+            check (std::abs (sc.hz[0] - 4000.0f * (0.25f - 1.0f / 9.0f)) < 0.01f && sc.level[0] > 0.0f,
+                   "Bohr: H-alpha rings at " + juce::String (sc.hz[0], 1) + " Hz in the plugin");
+        }
+        {
             // Both new panels on but at Mix 0 %: the plugin sounds exactly as without them
             constexpr int total = 256 * 200;   // a whole number of blocks
             juce::AudioBuffer<float> outs[2];
@@ -396,6 +421,7 @@ namespace
                 setParam (p->apvts, "string", pass == 1 ? 1.0f : 0.0f);      setParam (p->apvts, "stringmix", 0.0f);
                 setParam (p->apvts, "qed", pass == 1 ? 1.0f : 0.0f);         setParam (p->apvts, "qedmix", 0.0f);
                 setParam (p->apvts, "sabine", pass == 1 ? 1.0f : 0.0f);      setParam (p->apvts, "sabinemix", 0.0f);
+                setParam (p->apvts, "bohr", pass == 1 ? 1.0f : 0.0f);        setParam (p->apvts, "bohrmix", 0.0f);
                 p->prepareToPlay (sr, 256);
                 juce::Random rng (4);
                 outs[pass].setSize (2, total);
@@ -421,7 +447,7 @@ namespace
     // ------------------------------------------------------------------
     void testPresets()
     {
-        section ("Init and all 235 presets");
+        section ("Init and all 250 presets");
         juce::Random rng (2);
         auto p = makeProcessor (2, 2, 48000.0, 512);
         std::set<juce::String> names;
@@ -547,7 +573,8 @@ namespace
                                   "string", "stringtension", "stringradius", "stringdims", "stringdecay", "stringmix",
                                   "qed", "qedmass", "qedangle", "qedaperture", "qedcoupling", "qedmix",
                                   "sabine", "sabinelength", "sabinewidth", "sabineheight", "sabinewalls", "sabinefloor", "sabineceiling",
-                                  "sabinehumidity", "sabinetemp", "sabinedistance", "sabinemix" })
+                                  "sabinehumidity", "sabinetemp", "sabinedistance", "sabinemix",
+                                  "bohr", "bohrcharge", "bohrseries", "bohrrydberg", "bohrtemp", "bohrdecay", "bohrmix" })
                     if (auto* child = xml->getChildByAttribute ("id", id))
                         xml->removeChildElement (child, true);
                 juce::MemoryBlock old;
@@ -562,7 +589,8 @@ namespace
                        && c.apvts.getRawParameterValue ("heis")->load() < 0.5f
                        && c.apvts.getRawParameterValue ("string")->load() < 0.5f
                        && c.apvts.getRawParameterValue ("qed")->load() < 0.5f
-                       && c.apvts.getRawParameterValue ("sabine")->load() < 0.5f, "an older project opens with the new panels off");
+                       && c.apvts.getRawParameterValue ("sabine")->load() < 0.5f
+                       && c.apvts.getRawParameterValue ("bohr")->load() < 0.5f, "an older project opens with the new panels off");
                 check (sameSetting (*a.apvts.getParameter ("rate"), *c.apvts.getParameter ("rate"))
                        && sameSetting (*a.apvts.getParameter ("unisonvoices"), *c.apvts.getParameter ("unisonvoices")),
                        "an older project keeps its own settings");
@@ -628,7 +656,11 @@ namespace
                    "Theory page shows String Theory and QED, hides the rest");
             body.setPage (ThesiaBody::roomPage);
             check (visibleSlider ("LENGTH") && visibleSlider ("HUMIDITY") && visibleSlider ("CEILING") && ! visibleSlider ("TENSION")
-                   && ! visibleSlider ("DEPTH") && ! visibleSlider ("MASS"), "Room page shows Sabine and its materials, hides the rest");
+                   && ! visibleSlider ("DEPTH") && ! visibleSlider ("MASS") && ! visibleSlider ("RYDBERG"),
+                   "Room page shows Sabine and its materials, hides the rest");
+            body.setPage (ThesiaBody::atomPage);
+            check (visibleSlider ("RYDBERG") && visibleSlider ("CHARGE") && ! visibleSlider ("LENGTH") && ! visibleSlider ("TENSION"),
+                   "Atom page shows Bohr, hides the rest");
             body.setPage (ThesiaBody::physicsPage);
             check (p->getUiPage() == ThesiaBody::physicsPage, "the page is stored with the project");
             delete ed;
@@ -637,7 +669,7 @@ namespace
             again->getBody().setPage (ThesiaBody::soundPage);
             delete again;
         }
-        for (int round = 0; round < 10; ++round)
+        for (int round = 0; round < 2 * ThesiaBody::numPages; ++round)
         {
             std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
             ed->setSize (W, H);
@@ -670,7 +702,7 @@ namespace
                 for (size_t b = a + 1; b < controls.size(); ++b)
                     overlaps += controls[a].intersects (controls[b]);
             if (round < 4)
-                std::cout << "  " << (pageShown == 0 ? "Sound" : pageShown == 1 ? "Physics" : pageShown == 2 ? "Quantum" : pageShown == 3 ? "Theory" : "Room") << " page: "
+                std::cout << "  " << (pageShown == 0 ? "Sound" : pageShown == 1 ? "Physics" : pageShown == 2 ? "Quantum" : pageShown == 3 ? "Theory" : pageShown == 4 ? "Room" : "Atom") << " page: "
                           << controls.size() << " knobs and switches" << std::endl;
             check (overlaps == 0, "no controls overlap (" + juce::String (overlaps) + ")");
 
@@ -720,7 +752,7 @@ namespace
         std::cout << "  " << inst->getParameters().size() << " parameters visible to the host" << std::endl;
         check (inst->getParameters().size() >= ParamInfo::count, "host sees every parameter");
         check (inst->getTailLengthSeconds() > 0.0, "reports a tail");
-        check (inst->getNumPrograms() == 236, "host sees Init + 235 presets");
+        check (inst->getNumPrograms() == 251, "host sees Init + 250 presets");
 
         // Turn the new panels on through the host, like automation would
         int found = 0;

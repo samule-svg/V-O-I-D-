@@ -233,5 +233,20 @@
   "Open-Plan Office": 0.5,
   "Desert Hall": 1.0,
   "Tropical Hall": 1.5,
-  "Parking Garage": 2.0
+  "Parking Garage": 2.0,
+  "Hydrogen Balmer": 4.5,
+  "Lyman Ultraviolet": 4.5,
+  "Paschen Infrared": 4.5,
+  "Brackett Glow": 3.5,
+  "Pfund Deep Red": -0.5,
+  "Ionised Helium": 4.5,
+  "Pickering Series": 4.5,
+  "Lithium Ion": 4.5,
+  "Cool Nebula": 3.5,
+  "Hot Star": 4.5,
+  "Rydberg Atom": 1.5,
+  "Spectral Bells": 3.5,
+  "Plasma Shimmer": 4.5,
+  "Quantum Harp": 4.5,
+  "Old Quantum Theory": 6.5
 }
