@@ -21,6 +21,7 @@ namespace Palette
     const juce::Colour heisenberg  (0xffffe082);   // pale gold
     const juce::Colour strings     (0xff80deea);   // pale cyan
     const juce::Colour qed         (0xffe040fb);   // electric magenta
+    const juce::Colour sabine      (0xffe6c88a);   // warm sand
 }
 
 // ---- Look and feel ------------------------------------------------------------
@@ -132,7 +133,8 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
       thermoOn ("Thermodynamics On", Palette::thermo), phononOn ("Phonons On", Palette::phonon),
       quantumOn ("Quantum Jumps On", Palette::quantum), heisOn ("Heisenberg On", Palette::heisenberg),
       stringOn ("String Theory On", Palette::strings), qedOn ("QED On", Palette::qed),
-      qedView (p), stringView (p), uncertaintyView (p), dispersionView (p), levelView (p),
+      sabineOn ("Sabine On", Palette::sabine),
+      qedView (p), sabineView (p), stringView (p), uncertaintyView (p), dispersionView (p), levelView (p),
       particleView (p), propagationView (p), lensView (p),
       chromaMap (p), harmonyPanel (p), processorRef (p)
 {
@@ -141,7 +143,7 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
     struct Spec { const char* id; const char* name; juce::Colour accent; bool bipolar; };
     const auto mod = Palette::modulation, tone = Palette::tone, uni = Palette::unison, out = Palette::output;
     const auto prop = Palette::propagation, shap = Palette::shapiro, heat = Palette::thermo;
-    const auto phon = Palette::phonon, quan = Palette::quantum, heis = Palette::heisenberg, strg = Palette::strings, qedc = Palette::qed;
+    const auto phon = Palette::phonon, quan = Palette::quantum, heis = Palette::heisenberg, strg = Palette::strings, qedc = Palette::qed, sab = Palette::sabine;
     const std::array<Spec, totalKnobs> specs {{
         { "rate", "Rate", mod, false },       { "depth", "Depth", mod, false },
         { "delay", "Delay", mod, false },     { "feedback", "Feedback", mod, true },
@@ -175,7 +177,11 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
         { "stringmix", "Mix", strg, false },
         { "qedmass", "Mass", qedc, false },        { "qedangle", "Angle", qedc, false },
         { "qedaperture", "Aperture", qedc, false }, { "qedcoupling", "Coupling", qedc, false },
-        { "qedmix", "Mix", qedc, false }
+        { "qedmix", "Mix", qedc, false },
+        { "sabinelength", "Length", sab, false },   { "sabinewidth", "Width", sab, false },
+        { "sabineheight", "Height", sab, false },   { "sabinedistance", "Distance", sab, false },
+        { "sabinehumidity", "Humidity", sab, false }, { "sabinetemp", "Temperature", sab, false },
+        { "sabinemix", "Mix", sab, false }
     }};
 
     for (size_t i = 0; i < knobs.size(); ++i)
@@ -230,6 +236,28 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
     addAndMakeVisible (qedOn);
     qedOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, "qed", qedOn);
     addAndMakeVisible (qedView);
+    addAndMakeVisible (sabineOn);
+    sabineOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, "sabine", sabineOn);
+    addAndMakeVisible (sabineView);
+    {
+        const char* ids[3] = { "sabinewalls", "sabinefloor", "sabineceiling" };
+        const char* names[3] = { "WALLS", "FLOOR", "CEILING" };
+        juce::StringArray materialNames;
+        for (const auto& m : SabineEngine::materials())
+            materialNames.add (m.name);
+        for (size_t k = 0; k < 3; ++k)
+        {
+            materialBoxes[k].addItemList (materialNames, 1);
+            materialBoxes[k].setTooltip ("What this surface is made of: its absorption coefficient in each octave band comes from standard tables");
+            addAndMakeVisible (materialBoxes[k]);
+            materialAttachments[k] = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.apvts, ids[k], materialBoxes[k]);
+            materialLabels[k].setText (names[k], juce::dontSendNotification);
+            materialLabels[k].setFont (juce::FontOptions (10.5f, juce::Font::bold));
+            materialLabels[k].setColour (juce::Label::textColourId, Palette::textDim);
+            materialLabels[k].setJustificationType (juce::Justification::centredLeft);
+            addAndMakeVisible (materialLabels[k]);
+        }
+    }
     addAndMakeVisible (dispersionView);
     addAndMakeVisible (levelView);
     atomBox.addItemList ({ "Oscillator", "Hydrogen", "Box" }, 1);
@@ -238,7 +266,7 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
     atomAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.apvts, "quantumatom", atomBox);
 
     // Page tabs (header, centre)
-    for (auto* tab : { &soundTab, &physicsTab, &quantumTab, &theoryTab })
+    for (auto* tab : { &soundTab, &physicsTab, &quantumTab, &theoryTab, &roomTab })
     {
         tab->setClickingTogglesState (true);
         tab->setRadioGroupId (1);
@@ -258,6 +286,8 @@ ThesiaBody::ThesiaBody (ChorusAudioProcessor& p)
     quantumTab.onClick = [this] { if (quantumTab.getToggleState()) setPage (quantumPage); };
     theoryTab.setTooltip ("String Theory, QED");
     theoryTab.onClick = [this] { if (theoryTab.getToggleState()) setPage (theoryPage); };
+    roomTab.setTooltip ("Sabine: a real room's reverberation");
+    roomTab.onClick = [this] { if (roomTab.getToggleState()) setPage (roomPage); };
 
     // Preset browser: Init, then the presets grouped by category
     presetBox.setTextWhenNothingSelected ("Presets");
@@ -300,7 +330,8 @@ void ThesiaBody::setPage (int newPage)
     auto pageOfKnob = [] (int i)
     {
         return i < soundPageKnobs ? soundPage : i < soundPageKnobs + physicsPageKnobs ? physicsPage
-             : i < soundPageKnobs + physicsPageKnobs + quantumPageKnobs ? quantumPage : theoryPage;
+             : i < soundPageKnobs + physicsPageKnobs + quantumPageKnobs ? quantumPage
+             : i < soundPageKnobs + physicsPageKnobs + quantumPageKnobs + stringKnobs + qedKnobs ? theoryPage : roomPage;
     };
     for (int i = 0; i < totalKnobs; ++i)
     {
@@ -321,11 +352,19 @@ void ThesiaBody::setPage (int newPage)
     stringView.setVisible (page == theoryPage);
     qedOn.setVisible (page == theoryPage);
     qedView.setVisible (page == theoryPage);
+    sabineOn.setVisible (page == roomPage);
+    sabineView.setVisible (page == roomPage);
+    for (size_t k = 0; k < 3; ++k)
+    {
+        materialBoxes[k].setVisible (page == roomPage);
+        materialLabels[k].setVisible (page == roomPage);
+    }
 
     soundTab.setToggleState (page == soundPage, juce::dontSendNotification);
     physicsTab.setToggleState (page == physicsPage, juce::dontSendNotification);
     quantumTab.setToggleState (page == quantumPage, juce::dontSendNotification);
     theoryTab.setToggleState (page == theoryPage, juce::dontSendNotification);
+    roomTab.setToggleState (page == roomPage, juce::dontSendNotification);
     if (processorRef.getUiPage() != page)
         processorRef.setUiPage (page);
     repaint();
@@ -362,6 +401,11 @@ void ThesiaBody::timerCallback()
         repaint (stringReadoutArea);
         repaint (dualityArea);
         repaint (qedReadoutArea);
+    }
+    if (page == roomPage)
+    {
+        repaint (sabineReadoutArea);
+        repaint (equationArea);
     }
     if (page == quantumPage)
     {
@@ -452,6 +496,66 @@ void ThesiaBody::paint (juce::Graphics& g)
         g.drawText (text, area, juce::Justification::centredRight);
     };
     auto ms = [] (float v) { return v < 100.0f ? juce::String (v, 1) + " ms" : juce::String (juce::roundToInt (v)) + " ms"; };
+
+    if (page == roomPage)
+    {
+        section (sabineArea, "SABINE", Palette::sabine);
+        const bool sOn = sabineOn.getToggleState();
+        auto value = [this] (const char* id) { return processorRef.apvts.getRawParameterValue (id)->load(); };
+        const double L = value ("sabinelength"), W = value ("sabinewidth"), H = value ("sabineheight");
+        const double T = value ("sabinetemp"), RH = value ("sabinehumidity"), r = value ("sabinedistance");
+        const int walls = juce::roundToInt (value ("sabinewalls")), floor = juce::roundToInt (value ("sabinefloor")),
+                  ceiling = juce::roundToInt (value ("sabineceiling"));
+        const auto a = SabineEngine::analyse (L, W, H, SabineEngine::alphasOf (walls), SabineEngine::alphasOf (floor),
+                                              SabineEngine::alphasOf (ceiling), T, RH);
+        const int b = SabineEngine::referenceBand;
+        auto num = [] (double v, int places) { return places == 0 ? juce::String (juce::roundToInt (v)) : juce::String (v, places); };
+        auto secs = [] (double v) { return v < 1.0 ? juce::String (juce::roundToInt (v * 1000.0)) + " ms" : juce::String (v, 2) + " s"; };
+        readout (sabineReadoutArea,
+                 "T60 at 1 kHz " + secs (a.sabine[(size_t) b]) + "  |  125 Hz " + secs (a.sabine[0]) + "  |  4 kHz " + secs (a.sabine[5])
+                     + "  |  A = " + num (a.totalA[(size_t) b], 1) + " sabins",
+                 sOn);
+
+        // The equation, worked through with this room's numbers (at 1 kHz)
+        auto text = equationArea.toFloat();
+        g.setColour (Palette::sabine.withAlpha (sOn ? 0.9f : 0.45f));
+        g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+        g.drawText ("SABINE'S EQUATION, AT 1 kHz", text.removeFromTop (18.0f), juce::Justification::centredLeft);
+        const auto deg = juce::String::fromUTF8 ("\xc2\xb0"), cube = juce::String::fromUTF8 ("\xc2\xb3"), sq = juce::String::fromUTF8 ("\xc2\xb2");
+        const auto times = juce::String::fromUTF8 ("\xc3\x97"), sum = juce::String::fromUTF8 ("\xce\xa3"), alpha = juce::String::fromUTF8 ("\xce\xb1");
+        const auto& wa = SabineEngine::alphasOf (walls), & fa = SabineEngine::alphasOf (floor), & ca = SabineEngine::alphasOf (ceiling);
+        double direct = 0.0, reverberant = 0.0;
+        SabineEngine::Point src, lis;
+        SabineEngine::positions (L, W, H, r, src, lis);
+        const double d0 = SabineEngine::distanceBetween (src, lis);
+        SabineEngine::directAndReverberant (d0, a.totalA[(size_t) b], direct, reverberant);
+        const juce::String lines[] = {
+            "T60 = (24 ln 10 / c) " + times + " V / A,   A = " + sum + " S" + alpha + " + 4 m V",
+            "c = 331.3 " + juce::String::fromUTF8 ("\xe2\x88\x9a") + "(1 + T/273.15) = " + num (a.c, 1) + " m/s at " + num (T, 1) + " " + deg
+                + "C,  so 24 ln 10 / c = " + num (a.constant, 4) + " s/m",
+            "V = " + num (L, 1) + " " + times + " " + num (W, 1) + " " + times + " " + num (H, 1) + " = " + num (a.volume, 0) + " m" + cube
+                + ",   S = " + num (a.surface, 0) + " m" + sq + ",   mean free path 4V/S = " + num (a.meanFreePath, 2) + " m",
+            "A = walls " + num (a.wallArea, 0) + " " + times + " " + num (wa[(size_t) b], 3) + " + floor " + num (a.floorArea, 0) + " " + times + " "
+                + num (fa[(size_t) b], 3) + " + ceiling " + num (a.ceilingArea, 0) + " " + times + " " + num (ca[(size_t) b], 3)
+                + " + air 4 " + times + " " + num (a.airM[(size_t) b], 5) + " " + times + " " + num (a.volume, 0),
+            "   = " + num (a.wallsA[(size_t) b], 2) + " + " + num (a.floorA[(size_t) b], 2) + " + " + num (a.ceilingA[(size_t) b], 2) + " + "
+                + num (a.airA[(size_t) b], 2) + " = " + num (a.totalA[(size_t) b], 2) + " m" + sq + " (sabins)   [air: " + num (RH, 0) + " % RH, ISO 9613-1]",
+            "T60 = " + num (a.constant, 4) + " " + times + " " + num (a.volume, 0) + " / " + num (a.totalA[(size_t) b], 2) + " = "
+                + secs (a.sabine[(size_t) b]) + "     (Eyring, for absorbent rooms: " + secs (a.eyring[(size_t) b]) + ")",
+            "critical distance " + juce::String::fromUTF8 ("\xe2\x88\x9a") + "(A / 16" + juce::String::fromUTF8 ("\xcf\x80") + ") = "
+                + num (a.criticalDistance, 2) + " m;  you listen at " + num (d0, 1) + " m: direct / room = "
+                + num (20.0 * std::log10 (direct / reverberant), 1) + " dB",
+            "Schroeder frequency 2000 " + juce::String::fromUTF8 ("\xe2\x88\x9a") + "(T60 / V) = " + num (a.schroederHz, 0)
+                + " Hz: below it single room modes ring, above it the field is diffuse",
+        };
+        g.setFont (juce::FontOptions (11.5f));
+        for (size_t k = 0; k < std::size (lines); ++k)
+        {
+            g.setColour (k == 0 || k == 5 ? Palette::textBright.withAlpha (sOn ? 0.95f : 0.5f) : Palette::textDim);
+            g.drawFittedText (lines[k], text.removeFromTop (17.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.75f);
+        }
+        return;
+    }
 
     if (page == theoryPage)
     {
@@ -584,15 +688,14 @@ void ThesiaBody::resized()
 
         // Page tabs in the gap between the logo (left) and the preset browser (right, 360 wide)
         const int gapLeft = headerArea.getX() + 226, gapRight = headerArea.getRight() - 360 - 12;
-        auto tabs = headerArea.withTrimmedBottom (6).withSizeKeepingCentre (384, 30)
-                              .withX (gapLeft + juce::jmax (0, (gapRight - gapLeft - 384) / 2));
-        soundTab.setBounds (tabs.removeFromLeft (91));
-        tabs.removeFromLeft (6);
-        physicsTab.setBounds (tabs.removeFromLeft (91));
-        tabs.removeFromLeft (6);
-        quantumTab.setBounds (tabs.removeFromLeft (91));
-        tabs.removeFromLeft (6);
-        theoryTab.setBounds (tabs);
+        const int tabsWidth = juce::jmin (444, gapRight - gapLeft), tabWidth = (tabsWidth - 4 * 6) / 5;
+        auto tabs = headerArea.withTrimmedBottom (6).withSizeKeepingCentre (tabsWidth, 30)
+                              .withX (gapLeft + juce::jmax (0, (gapRight - gapLeft - tabsWidth) / 2));
+        for (auto* tab : { &soundTab, &physicsTab, &quantumTab, &theoryTab, &roomTab })
+        {
+            tab->setBounds (tabs.removeFromLeft (tabWidth));
+            tabs.removeFromLeft (6);
+        }
     }
     area.removeFromTop (12);
     const auto pageArea = area.withHeight (138 * 3 + 10 * 2);   // both pages share this space
@@ -652,6 +755,11 @@ void ThesiaBody::resized()
     }
     placeSwitch (stringOn, stringArea);
     placeSwitch (qedOn, qedArea);
+
+    // Room page: one tall panel. Two rows of knobs and the materials on the left, the equation
+    // worked through underneath them; the views on the right
+    sabineArea = pageArea;
+    placeSwitch (sabineOn, sabineArea);
     atomBox.setBounds (quantumArea.getRight() - 14 - 76 - 10 - 120, quantumArea.getY() + 3, 120, 20);
     // Readouts sit in the title row, between the title and the On switch
     auto readoutIn = [] (juce::Rectangle<int> panel)
@@ -666,6 +774,7 @@ void ThesiaBody::resized()
     heisReadoutArea = readoutIn (heisArea);
     stringReadoutArea = readoutIn (stringArea);
     qedReadoutArea = readoutIn (qedArea);
+    sabineReadoutArea = readoutIn (sabineArea);
     auto viewIn = [knobPart] (juce::Rectangle<int> panel)
     {
         return panel.withTrimmedLeft (knobPart + 10).withTrimmedRight (14).withTrimmedTop (28).withTrimmedBottom (10);
@@ -678,6 +787,7 @@ void ThesiaBody::resized()
     uncertaintyView.setBounds (viewIn (heisArea));
     stringView.setBounds (viewIn (stringArea));
     qedView.setBounds (viewIn (qedArea));
+    sabineView.setBounds (viewIn (sabineArea));
 
     unisonOn.setBounds (unisonArea.getRight() - 14 - 76, unisonArea.getY() + 3, 76, 20);
     harmonyPanel.setBounds (harmonyArea.reduced (14, 0).withTrimmedTop (28).withTrimmedBottom (10));
@@ -742,6 +852,24 @@ void ThesiaBody::resized()
     layoutPanel (qedKnobRow, firstQuantum + (size_t) (quantumPageKnobs + stringKnobs), qedKnobs);
     comptonArea = qedArea.withWidth (knobPart).withY (qedKnobRow.getBottom() - 2)
                          .withBottom (qedArea.getBottom() - 8).reduced (22, 0);
+
+    {
+        const size_t firstRoom = (size_t) (soundPageKnobs + physicsPageKnobs + quantumPageKnobs + stringKnobs + qedKnobs);
+        const auto row1 = sabineArea.withWidth (knobPart).withHeight (24 + 112);
+        layoutPanel (row1, firstRoom, 4);   // Length, Width, Height, Distance
+        // Second row: Humidity, Temperature, Mix in the first three columns, the materials in the fourth
+        auto row2 = sabineArea.withWidth (knobPart).withY (row1.getBottom() - 24).withHeight (24 + 112);
+        const int column = (row2.getWidth() - 16) / 4;
+        layoutPanel (row2.withWidth (8 + 3 * column + 8), firstRoom + 4, 3);
+        auto materials = row2.withTrimmedTop (24).withTrimmedBottom (4).withX (row2.getX() + 8 + 3 * column).withWidth (column).reduced (4, 0);
+        for (size_t k = 0; k < 3; ++k)
+        {
+            auto cell = materials.removeFromTop (materials.getHeight() / (3 - (int) k));
+            materialLabels[k].setBounds (cell.removeFromTop (13));
+            materialBoxes[k].setBounds (cell.removeFromTop (22));
+        }
+        equationArea = sabineArea.withWidth (knobPart).withY (row2.getBottom() + 2).withBottom (sabineArea.getBottom() - 8).reduced (22, 0);
+    }
 }
 
 // ---- Thermodynamics particle view --------------------------------------------
@@ -1636,5 +1764,266 @@ void QEDView::paint (juce::Graphics& g)
             g.setColour (colour.withAlpha ((0.4f + 0.6f * glow) * w));
             g.fillEllipse (juce::Rectangle<float> (size, size).withCentre (pt));
         }
+    }
+}
+
+// ---- Sabine: the room, its decay, its reverberation times and its absorption ---------------
+
+SabineView::SabineView (ChorusAudioProcessor& p) : processor (p)
+{
+    history.fill (-120.0f);
+    startTimerHz (30);
+}
+
+void SabineView::timerCallback()
+{
+    history[(size_t) head] = processor.getRoomLevelDb();
+    head = (head + 1) % historyLength;
+    phase += 0.05f;
+    repaint();
+}
+
+namespace
+{
+    const juce::Colour wallColour (0xffe6c88a), floorColour (0xfff16b1f), ceilingColour (0xff01e0ed), airColour (0xff93dc1a);
+
+    juce::String bandLabel (double hz) { return hz >= 1000.0 ? juce::String (juce::roundToInt (hz / 1000.0)) + "k" : juce::String (juce::roundToInt (hz)); }
+}
+
+void SabineView::paint (juce::Graphics& g)
+{
+    const auto bounds = getLocalBounds().toFloat();
+    drawViewBackground (g, bounds, "THE ROOM");
+    auto value = [this] (const char* id) { return processor.apvts.getRawParameterValue (id)->load(); };
+    const bool on = value ("sabine") >= 0.5f;
+    SabineEngine::Params p;
+    p.length = value ("sabinelength"); p.width = value ("sabinewidth"); p.height = value ("sabineheight");
+    p.walls = juce::roundToInt (value ("sabinewalls")); p.floor = juce::roundToInt (value ("sabinefloor"));
+    p.ceiling = juce::roundToInt (value ("sabineceiling"));
+    p.temperature = value ("sabinetemp"); p.humidity = value ("sabinehumidity"); p.distance = value ("sabinedistance");
+    const auto a = SabineEngine::analyse (p.length, p.width, p.height, SabineEngine::alphasOf (p.walls), SabineEngine::alphasOf (p.floor),
+                                          SabineEngine::alphasOf (p.ceiling), p.temperature, p.humidity);
+
+    auto area = bounds.reduced (12.0f, 6.0f).withTrimmedTop (14.0f);
+    auto top = area.removeFromTop (area.getHeight() * 0.52f);
+    area.removeFromTop (6.0f);
+    drawRoom (g, top.removeFromLeft (top.getWidth() * 0.55f), p, a, on);
+    top.removeFromLeft (10.0f);
+    drawDecay (g, top, a, on);
+    drawBands (g, area.removeFromLeft (area.getWidth() * 0.5f - 5.0f), a, on);
+    area.removeFromLeft (10.0f);
+    drawAbsorption (g, area, a, on);
+}
+
+void SabineView::drawRoom (juce::Graphics& g, juce::Rectangle<float> area, const SabineEngine::Params& p,
+                           const SabineEngine::Acoustics& a, bool on) const
+{
+    const float alphaOn = on ? 1.0f : 0.4f;
+    const double L = p.length, W = p.width, H = p.height;
+    // Isometric projection, scaled to fit
+    const double c30 = std::cos (juce::MathConstants<double>::pi / 6.0), s30 = 0.5;
+    // Raw projection extents: x - y runs from -W to L, (x + y)/2 - z from -H to (L + W)/2
+    const double minX = -W * c30, maxX = L * c30, minY = -H, maxY = (L + W) * s30;
+    auto fit = area.withTrimmedTop (16.0f).withTrimmedBottom (14.0f).reduced (4.0f, 0.0f);
+    const float s = (float) std::min (fit.getWidth() / (maxX - minX), fit.getHeight() / (maxY - minY));
+    const float ox = fit.getCentreX() - (float) (0.5 * (minX + maxX)) * s;
+    const float oy = fit.getCentreY() - (float) (0.5 * (minY + maxY)) * s;
+    auto proj = [&] (double x, double y, double z)
+    {
+        return juce::Point<float> (ox + (float) ((x - y) * c30) * s, oy + (float) ((x + y) * s30 - z) * s);
+    };
+    auto face = [&] (std::initializer_list<juce::Point<float>> pts, juce::Colour c, float fill)
+    {
+        juce::Path path;
+        bool first = true;
+        for (auto pt : pts) { if (first) path.startNewSubPath (pt); else path.lineTo (pt); first = false; }
+        path.closeSubPath();
+        g.setColour (c.withAlpha (fill * alphaOn));
+        g.fillPath (path);
+        g.setColour (c.withAlpha (0.55f * alphaOn));
+        g.strokePath (path, juce::PathStrokeType (1.0f));
+    };
+    auto absorb = [] (int m) { double s2 = 0.0; for (double v : SabineEngine::alphasOf (m)) s2 += v; return (float) (s2 / SabineEngine::numBands); };
+    // Back walls and the floor, tinted by how absorbent they are; the ceiling as an outline
+    face ({ proj (0, 0, 0), proj (L, 0, 0), proj (L, 0, H), proj (0, 0, H) }, wallColour, 0.05f + 0.25f * absorb (p.walls));
+    face ({ proj (0, 0, 0), proj (0, W, 0), proj (0, W, H), proj (0, 0, H) }, wallColour, 0.05f + 0.25f * absorb (p.walls));
+    face ({ proj (0, 0, 0), proj (L, 0, 0), proj (L, W, 0), proj (0, W, 0) }, floorColour, 0.06f + 0.30f * absorb (p.floor));
+    {
+        juce::Path ceilingEdge;
+        ceilingEdge.startNewSubPath (proj (0, W, H)); ceilingEdge.lineTo (proj (L, W, H)); ceilingEdge.lineTo (proj (L, 0, H));
+        ceilingEdge.startNewSubPath (proj (L, W, H)); ceilingEdge.lineTo (proj (L, W, 0));
+        ceilingEdge.startNewSubPath (proj (0, W, 0)); ceilingEdge.lineTo (proj (0, W, H));
+        ceilingEdge.startNewSubPath (proj (L, 0, 0)); ceilingEdge.lineTo (proj (L, 0, H));
+        g.setColour (ceilingColour.withAlpha ((0.25f + 0.5f * absorb (p.ceiling)) * alphaOn));
+        const float dashes[] = { 3.0f, 3.0f };
+        juce::PathStrokeType (1.0f).createDashedStroke (ceilingEdge, ceilingEdge, dashes, 2);
+        g.fillPath (ceilingEdge);
+    }
+
+    // Source, listener, the direct path, and the six first reflections (each bent at its surface)
+    SabineEngine::Point src, lis;
+    SabineEngine::positions (L, W, H, p.distance, src, lis);
+    for (const auto& im : SabineEngine::images())
+    {
+        if (std::abs (im.nx) + std::abs (im.ny) + std::abs (im.nz) != 1)
+            continue;
+        const auto img = SabineEngine::imageOf (im, src, L, W, H);
+        // where the line from the image to the listener crosses the reflecting surface
+        double t = 0.5;
+        if (im.nx != 0) { const double plane = im.nx > 0 ? L : 0.0; t = (plane - img.x) / (lis.x - img.x); }
+        if (im.ny != 0) { const double plane = im.ny > 0 ? W : 0.0; t = (plane - img.y) / (lis.y - img.y); }
+        if (im.nz != 0) { const double plane = im.nz > 0 ? H : 0.0; t = (plane - img.z) / (lis.z - img.z); }
+        const SabineEngine::Point hit { img.x + t * (lis.x - img.x), img.y + t * (lis.y - img.y), img.z + t * (lis.z - img.z) };
+        const auto colour = im.nz < 0 ? floorColour : im.nz > 0 ? ceilingColour : wallColour;
+        juce::Path ray;
+        ray.startNewSubPath (proj (src.x, src.y, src.z));
+        ray.lineTo (proj (hit.x, hit.y, hit.z));
+        ray.lineTo (proj (lis.x, lis.y, lis.z));
+        juce::Path dashed;
+        const float dashes[] = { 4.0f, 4.0f };
+        juce::PathStrokeType (1.0f).createDashedStroke (dashed, ray, dashes, 2);
+        g.setColour (colour.withAlpha (0.55f * alphaOn));
+        g.fillPath (dashed);
+        g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre (proj (hit.x, hit.y, hit.z)));
+    }
+    g.setColour (juce::Colours::white.withAlpha (0.85f * alphaOn));
+    g.drawLine ({ proj (src.x, src.y, src.z), proj (lis.x, lis.y, lis.z) }, 1.4f);
+    // Sound spreading from the source: rings growing at the speed of sound (slowed down a lot)
+    for (int k = 0; k < 3; ++k)
+    {
+        const float rr = std::fmod (phase * 14.0f + (float) k * 14.0f, 42.0f);
+        g.setColour (juce::Colours::white.withAlpha ((1.0f - rr / 42.0f) * 0.35f * alphaOn));
+        g.drawEllipse (juce::Rectangle<float> (rr * 2.0f, rr).withCentre (proj (src.x, src.y, src.z)), 1.0f);
+    }
+    g.setColour (juce::Colours::white.withAlpha (alphaOn));
+    g.fillEllipse (juce::Rectangle<float> (8.0f, 8.0f).withCentre (proj (src.x, src.y, src.z)));
+    g.setColour (Palette::sabine.withAlpha (alphaOn));
+    g.fillEllipse (juce::Rectangle<float> (8.0f, 8.0f).withCentre (proj (lis.x, lis.y, lis.z)));
+    g.setFont (juce::FontOptions (9.0f));
+    g.setColour (juce::Colour (0xff8a93a6));
+    g.drawText ("source", juce::Rectangle<float> (50.0f, 10.0f).withCentre (proj (src.x, src.y, src.z) + juce::Point<float> (0.0f, 10.0f)), juce::Justification::centred);
+    g.drawText ("you", juce::Rectangle<float> (40.0f, 10.0f).withCentre (proj (lis.x, lis.y, lis.z) + juce::Point<float> (0.0f, 10.0f)), juce::Justification::centred);
+    g.drawText (juce::String (p.length, 1) + " x " + juce::String (p.width, 1) + " x " + juce::String (p.height, 1) + " m  |  "
+                    + juce::String (juce::roundToInt (a.volume)) + " m" + juce::String::fromUTF8 ("\xc2\xb3"),
+                area.removeFromBottom (11.0f), juce::Justification::centredLeft);
+}
+
+void SabineView::drawDecay (juce::Graphics& g, juce::Rectangle<float> area, const SabineEngine::Acoustics& a, bool on) const
+{
+    g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
+    g.setColour (juce::Colour (0xff8a93a6));
+    g.drawText ("REVERBERATION, LIVE (last 5 s)", area.removeFromTop (12.0f), juce::Justification::centredLeft);
+    auto plot = area.withTrimmedLeft (22.0f).withTrimmedBottom (11.0f).withTrimmedTop (4.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.04f));
+    g.fillRect (plot);
+    const float range = 70.0f;
+    float top = -120.0f;
+    for (float v : history) top = std::max (top, v);
+    top = std::ceil (top / 10.0f) * 10.0f;
+    auto toY = [&] (float db) { return plot.getY() + plot.getHeight() * juce::jlimit (0.0f, 1.0f, (top - db) / range); };
+    g.setFont (juce::FontOptions (9.0f));
+    for (int d = 0; d <= 60; d += 20)
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.06f));
+        g.drawHorizontalLine (juce::roundToInt (toY (top - (float) d)), plot.getX(), plot.getRight());
+        g.setColour (juce::Colour (0xff8a93a6).withAlpha (0.7f));
+        g.drawText ("-" + juce::String (d), juce::Rectangle<float> (plot.getX() - 22.0f, toY (top - (float) d) - 5.0f, 19.0f, 10.0f), juce::Justification::centredRight);
+    }
+    // Sabine's slope: 60 dB in one T60 (at 1 kHz), drawn from the top-left as a guide
+    const double seconds = historyLength / 30.0;
+    const float x60 = plot.getX() + plot.getWidth() * (float) std::min (1.0, a.sabine[3] / seconds);
+    g.setColour (Palette::sabine.withAlpha (on ? 0.6f : 0.25f));
+    const float dashes[] = { 4.0f, 3.0f };
+    const float endX = std::min (plot.getRight(), x60);
+    g.drawDashedLine ({ plot.getX(), toY (top), endX, toY (top - 60.0f * (endX - plot.getX()) / std::max (1.0f, x60 - plot.getX())) }, dashes, 2, 1.2f);
+    g.drawText ("Sabine slope", juce::Rectangle<float> (plot.getX() + 4.0f, toY (top) + 2.0f, 70.0f, 10.0f), juce::Justification::centredLeft);
+
+    juce::Path curve;
+    for (int i = 0; i < historyLength; ++i)
+    {
+        const float v = history[(size_t) ((head + i) % historyLength)];
+        const juce::Point<float> pt (plot.getX() + plot.getWidth() * (float) i / (float) (historyLength - 1), toY (v));
+        if (i == 0) curve.startNewSubPath (pt); else curve.lineTo (pt);
+    }
+    g.setColour (juce::Colours::white.withAlpha (on ? 0.85f : 0.3f));
+    g.strokePath (curve, juce::PathStrokeType (1.2f));
+    g.setColour (juce::Colour (0xff8a93a6).withAlpha (0.7f));
+    g.drawText ("dB", juce::Rectangle<float> (plot.getX() - 22.0f, plot.getBottom() + 1.0f, 20.0f, 10.0f), juce::Justification::centredRight);
+    g.drawText ("now", juce::Rectangle<float> (plot.getRight() - 30.0f, plot.getBottom() + 1.0f, 30.0f, 10.0f), juce::Justification::centredRight);
+}
+
+void SabineView::drawBands (juce::Graphics& g, juce::Rectangle<float> area, const SabineEngine::Acoustics& a, bool on) const
+{
+    g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
+    g.setColour (juce::Colour (0xff8a93a6));
+    g.drawText ("T60 BY OCTAVE: SABINE (bars), EYRING (lines)", area.removeFromTop (12.0f), juce::Justification::centredLeft);
+    auto plot = area.withTrimmedBottom (12.0f).withTrimmedTop (12.0f);
+    double most = 0.1;
+    for (double t : a.sabine) most = std::max (most, t);
+    const float w = plot.getWidth() / SabineEngine::numBands;
+    for (int b = 0; b < SabineEngine::numBands; ++b)
+    {
+        const auto col = plot.withX (plot.getX() + w * (float) b).withWidth (w).reduced (w * 0.18f, 0.0f);
+        const float hs = (float) (a.sabine[(size_t) b] / most) * col.getHeight(), he = (float) (a.eyring[(size_t) b] / most) * col.getHeight();
+        const auto colour = StringView::paletteAt (0.05f + 0.8f * (float) b / 5.0f);
+        g.setColour (colour.withAlpha (on ? 0.75f : 0.3f));
+        g.fillRoundedRectangle (col.withTop (col.getBottom() - hs), 2.0f);
+        g.setColour (juce::Colours::white.withAlpha (on ? 0.9f : 0.35f));
+        g.drawLine (col.getX() - 2.0f, col.getBottom() - he, col.getRight() + 2.0f, col.getBottom() - he, 1.4f);
+        g.setFont (juce::FontOptions (9.0f));
+        g.setColour (juce::Colour (0xffe8ecf4).withAlpha (on ? 0.9f : 0.4f));
+        const double t = a.sabine[(size_t) b];
+        g.drawText (t < 1.0 ? juce::String (t, 2) : juce::String (t, 1), juce::Rectangle<float> (col.getX() - 6.0f, col.getBottom() - hs - 11.0f, col.getWidth() + 12.0f, 10.0f),
+                    juce::Justification::centred);
+        g.setColour (juce::Colour (0xff8a93a6));
+        g.drawText (bandLabel (SabineEngine::bandHz[(size_t) b]), juce::Rectangle<float> (col.getX() - 6.0f, plot.getBottom() + 1.0f, col.getWidth() + 12.0f, 10.0f),
+                    juce::Justification::centred);
+    }
+}
+
+void SabineView::drawAbsorption (juce::Graphics& g, juce::Rectangle<float> area, const SabineEngine::Acoustics& a, bool on) const
+{
+    g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
+    g.setColour (juce::Colour (0xff8a93a6));
+    g.drawText ("WHERE THE ABSORPTION A COMES FROM (sabins)", area.removeFromTop (12.0f), juce::Justification::centredLeft);
+    auto legend = area.removeFromBottom (11.0f);
+    auto plot = area.withTrimmedBottom (12.0f).withTrimmedTop (12.0f);
+    double most = 1.0e-6;
+    for (double t : a.totalA) most = std::max (most, t);
+    const float w = plot.getWidth() / SabineEngine::numBands;
+    for (int b = 0; b < SabineEngine::numBands; ++b)
+    {
+        const auto col = plot.withX (plot.getX() + w * (float) b).withWidth (w).reduced (w * 0.18f, 0.0f);
+        float y = col.getBottom();
+        const double parts[4] = { a.wallsA[(size_t) b], a.floorA[(size_t) b], a.ceilingA[(size_t) b], a.airA[(size_t) b] };
+        const juce::Colour colours[4] = { wallColour, floorColour, ceilingColour, airColour };
+        for (int k = 0; k < 4; ++k)
+        {
+            const float h = (float) (parts[k] / most) * col.getHeight();
+            g.setColour (colours[k].withAlpha (on ? 0.8f : 0.3f));
+            g.fillRect (col.withTop (y - h).withBottom (y));
+            y -= h;
+        }
+        g.setFont (juce::FontOptions (9.0f));
+        g.setColour (juce::Colour (0xffe8ecf4).withAlpha (on ? 0.9f : 0.4f));
+        const double t = a.totalA[(size_t) b];
+        g.drawText (t < 10.0 ? juce::String (t, 1) : juce::String (juce::roundToInt (t)), juce::Rectangle<float> (col.getX() - 6.0f, y - 11.0f, col.getWidth() + 12.0f, 10.0f),
+                    juce::Justification::centred);
+        g.setColour (juce::Colour (0xff8a93a6));
+        g.drawText (bandLabel (SabineEngine::bandHz[(size_t) b]), juce::Rectangle<float> (col.getX() - 6.0f, plot.getBottom() + 1.0f, col.getWidth() + 12.0f, 10.0f),
+                    juce::Justification::centred);
+    }
+    const char* names[4] = { "walls", "floor", "ceiling", "air" };
+    const juce::Colour colours[4] = { wallColour, floorColour, ceilingColour, airColour };
+    const float step = legend.getWidth() / 4.0f;
+    g.setFont (juce::FontOptions (9.0f));
+    for (int k = 0; k < 4; ++k)
+    {
+        auto cell = legend.withX (legend.getX() + step * (float) k).withWidth (step);
+        g.setColour (colours[k]);
+        g.fillRect (cell.removeFromLeft (8.0f).withSizeKeepingCentre (8.0f, 8.0f));
+        cell.removeFromLeft (3.0f);
+        g.setColour (juce::Colour (0xff8a93a6));
+        g.drawText (names[k], cell, juce::Justification::centredLeft);
     }
 }

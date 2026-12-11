@@ -21,7 +21,7 @@ jobs:
       - name: Build and run tests (with memory and undefined-behaviour checks)
         run: |
           for test in ChorusEngineTests ChromaAnalyzerTests HarmonyEngineTests UnisonEngineTests OutputStageTests \
-                      PropagationEngineTests ShapiroEngineTests ThermoEngineTests PhononEngineTests QuantumEngineTests HeisenbergEngineTests StringEngineTests QEDEngineTests \
+                      PropagationEngineTests ShapiroEngineTests ThermoEngineTests PhononEngineTests QuantumEngineTests HeisenbergEngineTests StringEngineTests QEDEngineTests SabineEngineTests \
                       SignalChainTests FactoryPresetTests; do
             g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Wconversion -Werror \
                 -fsanitize=address,undefined -fno-sanitize-recover=all \

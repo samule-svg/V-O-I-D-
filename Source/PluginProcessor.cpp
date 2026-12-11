@@ -451,6 +451,45 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChorusAudioProcessor::create
         NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f,
         Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
 
+    // ---- Sabine (version 13): a real room's reverberation ------------------------------
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "sabine", 13 }, "Sabine Room", false));
+    auto sizeRange = [] (float lo, float hi, float centre)
+    {
+        NormalisableRange<float> r (lo, hi, 0.01f);
+        r.setSkewForCentre (centre);
+        return r;
+    };
+    auto metresText = [] (float v, int) { return String (v, v < 10.0f ? 2 : 1) + " m"; };
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "sabinelength", 13 }, "Room Length",
+        sizeRange (SabineEngine::minLength, SabineEngine::maxLength, 12.0f), 12.0f,
+        Attr().withStringFromValueFunction (metresText).withValueFromStringFunction (number)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "sabinewidth", 13 }, "Room Width",
+        sizeRange (SabineEngine::minWidth, SabineEngine::maxWidth, 8.0f), 8.0f,
+        Attr().withStringFromValueFunction (metresText).withValueFromStringFunction (number)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "sabineheight", 13 }, "Room Height",
+        sizeRange (SabineEngine::minHeight, SabineEngine::maxHeight, 4.0f), 4.0f,
+        Attr().withStringFromValueFunction (metresText).withValueFromStringFunction (number)));
+    StringArray materialNames;
+    for (const auto& m : SabineEngine::materials())
+        materialNames.add (m.name);
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "sabinewalls", 13 }, "Walls", materialNames, SabineEngine::plaster));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "sabinefloor", 13 }, "Floor", materialNames, SabineEngine::woodFloor));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "sabineceiling", 13 }, "Ceiling", materialNames, SabineEngine::plaster));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "sabinehumidity", 13 }, "Humidity",
+        NormalisableRange<float> (SabineEngine::minHumidity, SabineEngine::maxHumidity, 0.1f), 50.0f,
+        Attr().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " % RH"; })
+              .withValueFromStringFunction (number)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "sabinetemp", 13 }, "Air Temperature",
+        NormalisableRange<float> (SabineEngine::minTemperature, SabineEngine::maxTemperature, 0.1f), 20.0f,
+        Attr().withStringFromValueFunction ([degree] (float v, int) { return String (v, 1) + " " + degree + "C"; })
+              .withValueFromStringFunction (number)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "sabinedistance", 13 }, "Listening Distance",
+        sizeRange (SabineEngine::minDistance, SabineEngine::maxDistance, 4.0f), 4.0f,
+        Attr().withStringFromValueFunction (metresText).withValueFromStringFunction (number)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "sabinemix", 13 }, "Room Mix",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 40.0f,
+        Attr().withStringFromValueFunction (percent).withValueFromStringFunction (number)));
+
     return { p.begin(), p.end() };
 }
 
@@ -506,6 +545,8 @@ void ChorusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     strings.prepare (sampleRate, getTotalNumOutputChannels());
     qed.setParams (ParamInfo::qedParams (currentValues()));
     qed.prepare (sampleRate, getTotalNumOutputChannels());
+    room.setParams (ParamInfo::sabineParams (currentValues()));
+    room.prepare (sampleRate, getTotalNumOutputChannels());
     vizSampleRate.store (sampleRate);
 }
 
@@ -522,6 +563,7 @@ void ChorusAudioProcessor::reset()
     heisenberg.reset();
     strings.reset();
     qed.reset();
+    room.reset();
 }
 
 void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -557,6 +599,7 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         heisenberg.setParams (ParamInfo::heisenbergParams (values));
         strings.setParams (ParamInfo::stringParams (values));
         qed.setParams (ParamInfo::qedParams (values));
+        room.setParams (ParamInfo::sabineParams (values));
     }
     if (snapPending.exchange (false))
     {
@@ -568,6 +611,7 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         heisenberg.snapToTarget();
         strings.snapToTarget();
         qed.snapToTarget();
+        room.snapToTarget();
         engine.snapToTarget();
         harmony.snapToTarget();
         unison.snapToTarget();
@@ -582,7 +626,7 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         dryCopy.copyFrom (ch, 0, buffer, ch, 0, numSamples);
 
     // Harmony -> Unison -> Chorus -> Thermodynamics -> Phonons -> Quantum Jumps -> Heisenberg
-    // -> String Theory -> QED -> Propagation -> Shapiro -> global Mix and Master
+    // -> String Theory -> QED -> Sabine room -> Propagation -> Shapiro -> global Mix and Master
     harmony.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     unison.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     engine.process (buffer.getArrayOfWritePointers(), chans, numSamples);
@@ -592,6 +636,7 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     heisenberg.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     strings.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     qed.process (buffer.getArrayOfWritePointers(), chans, numSamples);
+    room.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     propagation.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     shapiro.process (buffer.getArrayOfWritePointers(), chans, numSamples);
     output.process (buffer.getArrayOfWritePointers(), dryCopy.getArrayOfReadPointers(), chans, numSamples);
@@ -645,6 +690,7 @@ void ChorusAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     qedAngle.store (qed.getCurrent().angleDeg);
     qedAperture.store (qed.getCurrent().apertureDeg);
     qedCoupling.store (qed.getCurrent().coupling);
+    roomLevelDb.store ((float) (10.0 * std::log10 (room.getLateLevel() + 1.0e-12)));
     {
         // Scaled for the view so the hottest bath (3000 K) fills about a third of a lane each way
         // at any Spring setting: the typical swing is rmsSpeed / w0
@@ -666,6 +712,13 @@ double ChorusAudioProcessor::getTailLengthSeconds() const
     if (on ("heis"))        tail += HeisenbergEngine::tailSeconds();
     if (on ("string"))      tail += 8.0 * value ("stringdecay");
     if (on ("qed"))         tail += QEDEngine::tailSeconds();
+    if (on ("sabine"))
+    {
+        const auto a = SabineEngine::analyse (value ("sabinelength"), value ("sabinewidth"), value ("sabineheight"),
+                                              SabineEngine::alphasOf ((int) value ("sabinewalls")), SabineEngine::alphasOf ((int) value ("sabinefloor")),
+                                              SabineEngine::alphasOf ((int) value ("sabineceiling")), value ("sabinetemp"), value ("sabinehumidity"));
+        tail += SabineEngine::tailSeconds (*std::max_element (a.sabine.begin(), a.sabine.end()));
+    }
     if (on ("propagation")) tail += PropagationEngine::maxDelaySeconds();
     if (on ("shapiro"))     tail += ShapiroEngine::maxDelaySeconds();
     return tail;
@@ -675,6 +728,7 @@ double ChorusAudioProcessor::maxTailSeconds()
 {
     return ChorusEngine::tailSeconds() + 0.1 + ThermoEngine::maxDelaySeconds() + 8.0 * PhononEngine::maxLifetime
          + HeisenbergEngine::tailSeconds() + 8.0 * StringEngine::maxDecay + QEDEngine::tailSeconds()
+         + SabineEngine::maxTailSeconds()
          + PropagationEngine::maxDelaySeconds() + ShapiroEngine::maxDelaySeconds();
 }
 

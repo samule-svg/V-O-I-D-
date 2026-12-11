@@ -16,6 +16,7 @@
 #include "HeisenbergEngine.h"
 #include "StringEngine.h"
 #include "QEDEngine.h"
+#include "SabineEngine.h"
 
 #include <array>
 #include <cmath>
@@ -39,6 +40,8 @@ namespace ParamInfo
         heis, heisfocus, heisplanck, heisdensity, heisspread, heismix,
         string, stringtension, stringradius, stringdims, stringdecay, stringmix,
         qed, qedmass, qedangle, qedaperture, qedcoupling, qedmix,
+        sabine, sabinelength, sabinewidth, sabineheight, sabinewalls, sabinefloor, sabineceiling,
+        sabinehumidity, sabinetemp, sabinedistance, sabinemix,
         count
     };
 
@@ -119,6 +122,17 @@ namespace ParamInfo
             { "qedaperture",     0.0f,                         QEDEngine::maxApertureDeg,    15.0f },
             { "qedcoupling",     QEDEngine::minCoupling,       QEDEngine::maxCoupling,        0.5f },
             { "qedmix",          0.0f,                         100.0f,                       50.0f },
+            { "sabine",          0.0f,                         1.0f,                          0.0f },
+            { "sabinelength",    SabineEngine::minLength,      SabineEngine::maxLength,      12.0f },
+            { "sabinewidth",     SabineEngine::minWidth,       SabineEngine::maxWidth,        8.0f },
+            { "sabineheight",    SabineEngine::minHeight,      SabineEngine::maxHeight,       4.0f },
+            { "sabinewalls",     0.0f,                         (float) SabineEngine::numMaterials - 1.0f, (float) SabineEngine::plaster },
+            { "sabinefloor",     0.0f,                         (float) SabineEngine::numMaterials - 1.0f, (float) SabineEngine::woodFloor },
+            { "sabineceiling",   0.0f,                         (float) SabineEngine::numMaterials - 1.0f, (float) SabineEngine::plaster },
+            { "sabinehumidity",  SabineEngine::minHumidity,    SabineEngine::maxHumidity,    50.0f },
+            { "sabinetemp",      SabineEngine::minTemperature, SabineEngine::maxTemperature, 20.0f },
+            { "sabinedistance",  SabineEngine::minDistance,    SabineEngine::maxDistance,     4.0f },
+            { "sabinemix",       0.0f,                         100.0f,                       40.0f },
         }};
         return s;
     }
@@ -285,6 +299,23 @@ namespace ParamInfo
         p.apertureDeg = get (v, qedaperture);
         p.coupling    = get (v, qedcoupling);
         p.mix         = get (v, qedmix) * 0.01f;
+        return p;
+    }
+
+    inline SabineEngine::Params sabineParams (const Values& v)
+    {
+        SabineEngine::Params p;
+        p.enabled     = get (v, sabine) >= 0.5f;
+        p.length      = get (v, sabinelength);
+        p.width       = get (v, sabinewidth);
+        p.height      = get (v, sabineheight);
+        p.walls       = (int) std::lround (get (v, sabinewalls));
+        p.floor       = (int) std::lround (get (v, sabinefloor));
+        p.ceiling     = (int) std::lround (get (v, sabineceiling));
+        p.humidity    = get (v, sabinehumidity);
+        p.temperature = get (v, sabinetemp);
+        p.distance    = get (v, sabinedistance);
+        p.mix         = get (v, sabinemix) * 0.01f;
         return p;
     }
 }

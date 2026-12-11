@@ -218,5 +218,20 @@
   "Positronium Haze": 4.0,
   "Gamma Ray Burst": 6.5,
   "Feynman Diagram": 6.0,
-  "Vacuum Glow": 3.0
+  "Vacuum Glow": 3.0,
+  "Fogg Lecture Hall": 1.5,
+  "Fogg With Cushions": 0.5,
+  "Symphony Hall 1900": 1.5,
+  "Living Room": 1.5,
+  "Tiled Bathroom": 1.5,
+  "Concrete Stairwell": 2.5,
+  "Stone Cathedral": 2.0,
+  "Recording Booth": 0.0,
+  "School Gym": 2.0,
+  "Wooden Chapel": 3.0,
+  "Glass Atrium": 3.0,
+  "Open-Plan Office": 0.5,
+  "Desert Hall": 1.0,
+  "Tropical Hall": 1.5,
+  "Parking Garage": 2.0
 }

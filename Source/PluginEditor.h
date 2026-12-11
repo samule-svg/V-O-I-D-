@@ -157,6 +157,30 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (QEDView)
 };
 
+// Sabine: the room seen in perspective (source, listener, the direct path and the first
+// reflections off every surface), the reverberation decaying live against the slope Sabine's
+// equation predicts, the reverberation time in each octave band (Sabine and Eyring), and where
+// the absorption comes from in each band (walls, floor, ceiling, air)
+class SabineView : public juce::Component, private juce::Timer
+{
+public:
+    explicit SabineView (ChorusAudioProcessor&);
+    void paint (juce::Graphics&) override;
+
+private:
+    void timerCallback() override;
+    void drawRoom (juce::Graphics&, juce::Rectangle<float>, const SabineEngine::Params&, const SabineEngine::Acoustics&, bool on) const;
+    void drawDecay (juce::Graphics&, juce::Rectangle<float>, const SabineEngine::Acoustics&, bool on) const;
+    void drawBands (juce::Graphics&, juce::Rectangle<float>, const SabineEngine::Acoustics&, bool on) const;
+    void drawAbsorption (juce::Graphics&, juce::Rectangle<float>, const SabineEngine::Acoustics&, bool on) const;
+    ChorusAudioProcessor& processor;
+    static constexpr int historyLength = 150;   // 5 s at 30 frames a second
+    std::array<float, historyLength> history {};
+    int head = 0;
+    float phase = 0.0f;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SabineView)
+};
+
 // Everything in the plugin window, laid out at a fixed design size. The window scales it.
 class ThesiaBody : public juce::Component, private juce::Timer
 {
@@ -167,8 +191,8 @@ public:
     static constexpr int designWidth = 1070;
     static constexpr int designHeight = 870;
 
-    // Four pages: the sound-shaping sections, the physics panels, the quantum ones, and theory
-    enum Page { soundPage = 0, physicsPage = 1, quantumPage = 2, theoryPage = 3, numPages = 4 };
+    // Five pages: the sound-shaping sections, the physics panels, the quantum ones, theory, and the room
+    enum Page { soundPage = 0, physicsPage = 1, quantumPage = 2, theoryPage = 3, roomPage = 4, numPages = 5 };
     void setPage (int page);
     int getPage() const { return page; }
 
@@ -188,10 +212,11 @@ public:
     static constexpr int heisKnobs = 5;
     static constexpr int stringKnobs = 5;
     static constexpr int qedKnobs = 5;
+    static constexpr int sabineKnobs = 7;
     static constexpr int quantumPageKnobs = 15;   // Phonons, Quantum Jumps, Heisenberg
     static constexpr int soundPageKnobs = modulationKnobs + toneKnobs + unisonKnobs + outputKnobs;
     static constexpr int physicsPageKnobs = propagationKnobs + shapiroKnobs + thermoKnobs;
-    static constexpr int totalKnobs = soundPageKnobs + physicsPageKnobs + phononKnobs + quantumKnobs + heisKnobs + stringKnobs + qedKnobs;
+    static constexpr int totalKnobs = soundPageKnobs + physicsPageKnobs + phononKnobs + quantumKnobs + heisKnobs + stringKnobs + qedKnobs + sabineKnobs;
 
 private:
     using Attachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -205,12 +230,16 @@ private:
 
     ChorusLookAndFeel lookAndFeel;   // declared first so it outlives the knobs
     std::array<Knob, totalKnobs> knobs;
-    LedToggle unisonOn, propagationOn, shapiroOn, thermoOn, phononOn, quantumOn, heisOn, stringOn, qedOn;
+    LedToggle unisonOn, propagationOn, shapiroOn, thermoOn, phononOn, quantumOn, heisOn, stringOn, qedOn, sabineOn;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> unisonOnAttachment, propagationOnAttachment,
                                                                           shapiroOnAttachment, thermoOnAttachment,
                                                                           phononOnAttachment, quantumOnAttachment, heisOnAttachment,
-                                                                          stringOnAttachment, qedOnAttachment;
+                                                                          stringOnAttachment, qedOnAttachment, sabineOnAttachment;
     QEDView qedView;
+    SabineView sabineView;
+    std::array<juce::ComboBox, 3> materialBoxes;   // walls, floor, ceiling
+    std::array<juce::Label, 3> materialLabels;
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>, 3> materialAttachments;
     StringView stringView;
     UncertaintyView uncertaintyView;
     juce::ComboBox atomBox;   // Quantum Jumps: which atom
@@ -220,7 +249,7 @@ private:
     ParticleView particleView;
     PropagationView propagationView;
     LensView lensView;
-    juce::TextButton soundTab { "SOUND" }, physicsTab { "PHYSICS" }, quantumTab { "QUANTUM" }, theoryTab { "THEORY" };
+    juce::TextButton soundTab { "SOUND" }, physicsTab { "PHYSICS" }, quantumTab { "QUANTUM" }, theoryTab { "THEORY" }, roomTab { "ROOM" };
     int page = soundPage;
     ChromaMap chromaMap;
     HarmonyPanel harmonyPanel;
@@ -230,6 +259,7 @@ private:
     juce::Rectangle<int> thermoArea, thermoReadoutArea;
     juce::Rectangle<int> phononArea, quantumArea, phononReadoutArea, quantumReadoutArea, heisArea, heisReadoutArea;
     juce::Rectangle<int> stringArea, stringReadoutArea, dualityArea, qedArea, qedReadoutArea, comptonArea;
+    juce::Rectangle<int> sabineArea, sabineReadoutArea, equationArea;
     int shownJumps = -1;
     ChorusAudioProcessor::PhysicsReadout shownReadout;   // what the panels show right now
 

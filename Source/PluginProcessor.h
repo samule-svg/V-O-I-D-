@@ -14,6 +14,7 @@
 #include "HeisenbergEngine.h"
 #include "StringEngine.h"
 #include "QEDEngine.h"
+#include "SabineEngine.h"
 #include "ParamInfo.h"
 #include "FactoryPresets.h"
 
@@ -120,6 +121,9 @@ public:
     };
     QEDScene getQEDScene() const;
 
+    // The Sabine view: how loud the reverberation is right now (dB), to draw its decay
+    float getRoomLevelDb() const { return roomLevelDb.load(); }
+
     // The Thermodynamics view: each particle's position (about +-1 = three typical swings at 3000 K) and how many are active
     std::array<float, ThermoEngine::maxParticles> getParticlePositions (int& activeCount) const;
 
@@ -174,6 +178,8 @@ private:
     std::array<std::atomic<float>, QEDEngine::numShown> qedHz {}, qedLevel {};
     std::atomic<int> qedCount { 0 };
     std::atomic<float> qedMass { 2000.0f }, qedAngle { 90.0f }, qedAperture { 15.0f }, qedCoupling { 0.5f };
+    SabineEngine room;               // then the sound fills a room (after QED, before Propagation)
+    std::atomic<float> roomLevelDb { -120.0f };
     std::array<std::atomic<float>, PhononEngine::numModes> phononLevel {};
     std::atomic<float> phononTop { 1200.0f }, phononRatio { 2.5f }, quantumPitch { 0.0f };
     std::atomic<int> quantumLevel { 0 }, quantumFrom { 0 }, quantumTo { 0 }, quantumJumps { 0 }, quantumAtom { 1 };

@@ -168,7 +168,54 @@ A stereo chorus plugin with a live chromesthesia map (VST3, plus AU on Mac, plus
   detectors, the recoiling electron at its exact angle, and the Klein-Nishina pattern of where light goes.
   Beside it, a map of where every pitch lands after 1 to 4 scatterings, with the partials playing now marked.
 
-**Propagation** (finite speed of sound: after QED)
+**Sabine** (a real room's reverberation, from Sabine's equation: after QED, on the ROOM page)
+- Plays your sound in a room you build, and makes it ring exactly as long as **Sabine's equation** says.
+  **On** switch at the top right of the panel.
+- The equation: **T60 = (24 ln 10 / c) · V / A**, with **A = Σ Sᵢαᵢ + 4mV**.
+  - **T60** is the reverberation time: how long the sound takes to die away by 60 dB (to a millionth of its
+    energy) once the source stops.
+  - **V** is the room's volume. Bigger rooms ring longer, because sound travels further between bounces and so
+    bounces (and loses energy) less often.
+  - **Sᵢαᵢ**: each surface's area times its absorption coefficient α, the share of the sound energy it soaks
+    up at each bounce (0 = a perfect mirror, 1 = an open window). α depends on frequency, so the equation is
+    worked out separately in six octave bands, 125 Hz to 4 kHz.
+  - **4mV** is the air's own absorption (m per metre, energy). It matters in big rooms and at high frequencies,
+    and depends on temperature and humidity. It is computed from the ISO 9613-1 formula, which the tests check
+    against the standard's published table.
+  - **c** is the speed of sound, 331.3 √(1 + T/273.15) m/s. At 20 °C, 24 ln 10 / c = **0.161**: the famous
+    constant of the textbook form T60 = 0.161 V / A. Colder air slows sound and lengthens the reverberation.
+  - Where it comes from: in a diffuse room the sound energy E obeys V dE/dt = P − (cA/4) E. With the source off
+    it falls as exp(−cAt/4V), and 60 dB (a factor 10⁶) takes 4V ln 10⁶ / (cA) = 24 ln 10 · V / (cA).
+  - Sabine assumed the absorption is spread thinly over many bounces. **Eyring's** correction,
+    −S ln(1 − mean α) in place of Σ Sᵢαᵢ, is more accurate in very absorbent rooms. Both are shown; Sabine's
+    is what you hear.
+- **Length / Width / Height**: the room (2–50 × 2–40 × 2–20 m). **Walls / Floor / Ceiling**: 12 materials
+  with standard absorption tables (concrete, brick, plaster, glass, gypsum board, wood panel, wood floor,
+  marble/tile, carpet, curtains, acoustic tile, a seated audience). **Humidity** and **Temperature**: the air.
+  **Distance**: how far you stand from the source. **Mix**: blend with what went in.
+- What you hear:
+  - The direct sound first.
+  - Then the early reflections, by the image-source method: every bounce off the walls, floor and ceiling up
+    to two deep (24 of them), each arriving from its mirror-image source. Each is delayed by its extra path,
+    weakened by distance, filtered by the surfaces it hit, and panned by where it comes from.
+  - Then the reverberation: a 16-line feedback delay network whose decay in each octave band is set to the
+    T60 the equation gives for that band.
+- The balance is the room's own. The reverberant energy against the direct sound is 16πr²/A; at the
+  **critical distance** √(A/16π) the two are equal, and further away the room takes over.
+- The panel writes the equation out with your room's numbers (at 1 kHz):
+  - the speed of sound and the constant
+  - the volume and surface area
+  - each surface's contribution to A, and the air's
+  - the resulting T60, and Eyring's
+  - the critical distance and your direct-to-room ratio
+  - the Schroeder frequency (2000 √(T60/V)), below which single room modes ring
+- The view shows:
+  - the room in perspective, with the source, you, the direct path and the six first reflections
+  - the reverberation decaying live against Sabine's predicted slope
+  - T60 in each octave band (Sabine's bars, Eyring's lines)
+  - where the absorption comes from in each band (walls, floor, ceiling, air)
+
+**Propagation** (finite speed of sound: after Sabine)
 - Turns your sound into a source that travels past you, and you only hear it once its sound has had
   time to reach you. **On** switch at the top right of the panel.
 - **Distance**: how close the source passes (1–100 m). A still source is heard exactly Distance ÷ Speed late
@@ -203,11 +250,11 @@ A stereo chorus plugin with a live chromesthesia map (VST3, plus AU on Mac, plus
 - The readout shows the delay of the first image right now and how much later the second one arrives.
 
 Signal flow: input → Harmony → Unison → Chorus (Drive, Low/Mid/High Cut, chorus Mix) → Thermodynamics →
-Phonons → Quantum Jumps → Heisenberg → String Theory → QED → Propagation → Shapiro → global Mix → Master.
+Phonons → Quantum Jumps → Heisenberg → String Theory → QED → Sabine → Propagation → Shapiro → global Mix → Master.
 
-**Four pages:** the tabs at the top switch between **SOUND** (Modulation, Tone, Unison, Harmony, Output),
+**Five pages:** the tabs at the top switch between **SOUND** (Modulation, Tone, Unison, Harmony, Output),
 **PHYSICS** (Thermodynamics, Propagation, Shapiro Delay), **QUANTUM** (Phonons, Quantum Jumps, Heisenberg)
-and **THEORY** (String Theory, QED). Presets and the chromesthesia map are on both,
+**THEORY** (String Theory, QED) and **ROOM** (Sabine). Presets and the chromesthesia map are on both,
 everything keeps playing whichever page is showing, and the window remembers the page you left it on.
 On the Physics page each panel has a live view next to its knobs:
 - **Brownian motion** (Thermodynamics): the particles jiggling in their traps, glowing in the colour of the
@@ -222,7 +269,7 @@ On the Physics page each panel has a live view next to its knobs:
 its shape). It first opens at a size that fits your screen, and remembers the size you choose with the project.
 
 ## Presets
-Pick one of the 220 presets from the menu at the top right of the window (or your DAW's preset menu); the
+Pick one of the 235 presets from the menu at the top right of the window (or your DAW's preset menu); the
 arrows step through them. All presets are level-matched to the dry signal, so switching doesn't
 jump in volume, and none of them change the tuning reference you set on the map.
 
@@ -246,6 +293,10 @@ jump in volume, and none of them change the tuning reference you set on the map.
   squeezed light, an electron microscope, a fuzzy choir and more.
 - **String (15)**: a closed string, the self-dual radius, a T-dual pair, a ten-dimensional superstring,
   a Kaluza-Klein tower, winding modes, a Calabi-Yau choir, a cosmic string and more.
+- **Sabine (15)**: Harvard's Fogg lecture hall (the room Sabine was asked to fix in 1895) before and after his
+  cushions, Boston Symphony Hall (the first hall designed with his equation, 1900), a living room, a tiled
+  bathroom, a concrete stairwell, a stone cathedral, a recording booth, a desert hall and a tropical one (the
+  air at work) and more.
 - **QED (15)**: Compton's 1923 experiment, the classical Thomson limit, backscatter, two detectors, thick
   Comptonizing clouds, light electrons and heavy muons, a gamma-ray burst and more.
 - **Init**: every knob at its default.
@@ -334,12 +385,14 @@ Every engine has unit tests in `tests/` that check timing accuracy, stability at
 click-free knob moves, stereo width, and more. The physics panels' tests check the physics against independent derivations (a separate retarded-time
 solver, the textbook lens equations, equipartition and Newton's law of cooling, the chain's dynamical
 matrix, Bose-Einstein statistics, detailed balance and exponential dwell times, the Gabor limit, level matching and T-duality, and for QED the Compton shift
-solved from energy and momentum conservation and the Klein-Nishina cross-section integrated numerically), so a wrong delay, Doppler
+solved from energy and momentum conservation and the Klein-Nishina cross-section integrated numerically,
+and for Sabine the ISO 9613 air-absorption table, a worked example by hand, image sources against plain geometry,
+and the reverberation time measured from the sound itself, octave by octave, against the equation), so a wrong delay, Doppler
 shift, temperature, mode or jump rate fails the build. They run automatically on GitHub before every build. To run them yourself
 after building: `ctest --test-dir build -C Release`
 
 The whole-plugin tests (`tests/PluginHostTests.cpp`) run the real plugin at every sample rate from 44.1 to
-192 kHz with block sizes from 1 to 8192 samples, on mono, stereo and mono-to-stereo tracks, through all 220
+192 kHz with block sizes from 1 to 8192 samples, on mono, stereo and mono-to-stereo tracks, through all 235
 presets, random automation of every parameter, save and recall (including projects saved by older
 versions), and the editor. Then they load the built `Thesia.vst3` the way a DAW does and check it again.
 GitHub runs them on Linux; to run them yourself:
